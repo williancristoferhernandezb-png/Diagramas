@@ -180,3 +180,5 @@ alter publication supabase_realtime add table members, polls, poll_votes, expens
 grant usage on schema public to anon, authenticated, service_role;
 grant select on all tables in schema public to authenticated;
 grant all on all tables in schema public to service_role;
+alter view group_financials set (security_invoker = on);
+revoke all on group_financials from anon;
