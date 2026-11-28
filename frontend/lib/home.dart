@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'solana_web.dart';
 import 'group.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -120,7 +121,9 @@ class _HomeShellState extends State<HomeShell> {
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                                     ),
-                                    Text('${usd(s.balance)} disp.', style: tabularStyle.copyWith(color: yieldMint, fontSize: 11.5)),
+                                    Text(s.walletConnected
+                                        ? '${s.solBalance.toStringAsFixed(4)} SOL'
+                                        : '${usd(s.balance)} disp.', style: tabularStyle.copyWith(color: yieldMint, fontSize: 11.5)),
                                   ],
                                 ),
                               ),
@@ -350,121 +353,259 @@ class GroupsTab extends StatelessWidget {
     );
   }
 
-  Widget _portfolioHero(BuildContext context, AppStore s) => Container(
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), gradient: heroCardGradient),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Patrimonio total',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Pill('+${usd(s.totalYield, 4)}', yieldMint, icon: Icons.trending_up_rounded),
-          ],
-        ),
-        const SizedBox(height: 6),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+  Widget _portfolioHero(BuildContext context, AppStore s) {
+    final real = s.walletConnected;
+    final unit = real ? 'SOL' : 'USDC';
+    final displayBalance = real ? s.solBalance : s.balance;
+    final displayLocked = real ? 0.0 : s.lockedInGroups;
+    final displayYield = real ? 0.0 : s.totalYield;
+    final displayTotal = real ? s.solBalance : s.totalPortfolio;
+    final groupCount = real ? 0 : s.activeGroupsCount;
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: heroCardGradient,
+        border: Border.all(color: real ? accentPrimary.withValues(alpha: 0.30) : Colors.transparent),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Text(usd(s.totalPortfolio), style: tabularStyle.copyWith(fontSize: 36, fontWeight: FontWeight.w800, letterSpacing: -1.0)),
+              Expanded(
+                child: Text(
+                  real ? 'Balance Solana (Devnet)' : 'Patrimonio total',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
+                ),
+              ),
               const SizedBox(width: 8),
-              const Text(
-                'USDC',
-                style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
+              if (!real)
+                Flexible(child: Pill('+${usd(displayYield, 4)}', yieldMint, icon: Icons.trending_up_rounded)),
+              if (real)
+                Flexible(
+                  child: Pill(
+                    s.walletProvider ?? 'Wallet',
+                    accentPrimary,
+                    icon: Icons.account_balance_wallet_rounded,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  real ? displayTotal.toStringAsFixed(4) : usd(displayTotal),
+                  style: tabularStyle.copyWith(fontSize: 36, fontWeight: FontWeight.w800, letterSpacing: -1.0),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  unit,
+                  style: const TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.24),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: borderSubtle),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        real ? 'SOL disponible' : 'Saldo disponible',
+                        style: const TextStyle(color: textSecondary, fontSize: 11.5),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        real ? '${displayBalance.toStringAsFixed(4)} SOL' : usd(displayBalance),
+                        style: tabularStyle.copyWith(fontSize: 16, fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.24),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: borderSubtle),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        real ? 'Red' : 'En botes ($groupCount)',
+                        style: const TextStyle(color: textSecondary, fontSize: 11.5),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        real ? 'Devnet ✓' : usd(displayLocked),
+                        style: tabularStyle.copyWith(
+                          fontSize: real ? 14 : 16,
+                          fontWeight: FontWeight.w700,
+                          color: yieldMint,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.24),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: borderSubtle),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Saldo disponible', style: TextStyle(color: textSecondary, fontSize: 11.5)),
-                    const SizedBox(height: 2),
-                    Text(usd(s.balance), style: tabularStyle.copyWith(fontSize: 16, fontWeight: FontWeight.w700)),
-                  ],
-                ),
+          if (real && s.solBalance == 0) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.orange.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.orange.withValues(alpha: 0.3)),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 20),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '⚠️ Tu wallet tiene 0 SOL. Necesitas SOL de prueba del Faucet de Solana para hacer transacciones.',
+                      style: TextStyle(color: Colors.orange, fontSize: 12),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.24),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: borderSubtle),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          ],
+          const SizedBox(height: 14),
+          if (real)
+            Column(
+              children: [
+                Row(
                   children: [
-                    Text('En botes (${s.activeGroupsCount})', style: const TextStyle(color: textSecondary, fontSize: 11.5)),
-                    const SizedBox(height: 2),
-                    Text(
-                      usd(s.lockedInGroups),
-                      style: tabularStyle.copyWith(fontSize: 16, fontWeight: FontWeight.w700, color: yieldMint),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: Colors.purple.withValues(alpha: 0.15),
+                          side: const BorderSide(color: Colors.purple),
+                          minimumSize: const Size(0, 42),
+                        ),
+                        onPressed: () {
+                          SolanaWeb.openUrl('https://faucet.solana.com');
+                          snack(context, '🌐 Abre el Faucet, inicia sesión con GitHub, pega tu dirección y pide SOL. Luego toca "Actualizar ◎"');
+                        },
+                        icon: const Icon(Icons.water_drop_rounded, size: 18, color: Colors.purple),
+                        label: const Text('Faucet SOL', style: TextStyle(color: Colors.purple, fontSize: 12)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: yieldMint.withValues(alpha: 0.12),
+                          side: const BorderSide(color: yieldMint),
+                          minimumSize: const Size(0, 42),
+                        ),
+                        onPressed: () => _refreshBalance(context),
+                        icon: const Icon(Icons.refresh_rounded, size: 18, color: yieldMint),
+                        label: const Text('Actualizar ◎', style: TextStyle(color: yieldMint, fontSize: 12)),
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: Colors.white.withValues(alpha: 0.06),
-                  side: const BorderSide(color: borderStrong),
-                  minimumSize: const Size(0, 42),
+                if (s.solBalance == 0) ...[
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: Colors.orange.withValues(alpha: 0.12),
+                        side: const BorderSide(color: Colors.orange),
+                        minimumSize: const Size(0, 38),
+                      ),
+                      onPressed: () {
+                        s.simulateAirdrop(2.0);
+                        snack(context, '🧪 +2.0 SOL (simulado para pruebas) — Para SOL real usa el Faucet');
+                      },
+                      icon: const Icon(Icons.science_rounded, size: 16, color: Colors.orange),
+                      label: const Text('🧪 Airdrop Demo (2 SOL)', style: TextStyle(color: Colors.orange, fontSize: 12)),
+                    ),
+                  ),
+                ],
+              ],
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: Colors.white.withValues(alpha: 0.06),
+                      side: const BorderSide(color: borderStrong),
+                      minimumSize: const Size(0, 42),
+                    ),
+                    onPressed: () => _addFunds(context),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Recargar'),
+                  ),
                 ),
-                onPressed: () => _addFunds(context),
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Recargar'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: Colors.white.withValues(alpha: 0.06),
-                  side: const BorderSide(color: borderStrong),
-                  minimumSize: const Size(0, 42),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: Colors.white.withValues(alpha: 0.06),
+                      side: const BorderSide(color: borderStrong),
+                      minimumSize: const Size(0, 42),
+                    ),
+                    onPressed: () => _receive(context),
+                    icon: const Icon(Icons.qr_code_rounded, size: 18),
+                    label: const Text('Recibir'),
+                  ),
                 ),
-                onPressed: () => _receive(context),
-                icon: const Icon(Icons.qr_code_rounded, size: 18),
-                label: const Text('Recibir'),
-              ),
+              ],
             ),
-          ],
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
+
+  /// Refresca el balance SOL real desde la blockchain.
+  Future<void> _refreshBalance(BuildContext context) async {
+    final s = Store.of(context);
+    if (!s.walletConnected || s.wallet.isEmpty) return;
+    snack(context, '🔄 Consultando balance en Solana Devnet...');
+    try {
+      final result = await SolanaWeb.getBalance(s.wallet);
+      final sol = (result['sol'] as num?)?.toDouble() ?? 0.0;
+      s.updateBalances(sol: sol);
+      if (context.mounted) {
+        snack(context, sol > 0
+            ? '✅ Balance actualizado: ${sol.toStringAsFixed(4)} SOL'
+            : '⚠️ Balance: 0 SOL — Usa el Faucet para obtener SOL de prueba');
+      }
+    } catch (e) {
+      if (context.mounted) snack(context, '❌ Error al consultar: $e');
+    }
+  }
 
   void _addFunds(BuildContext context) {
     final s = Store.of(context);
@@ -1068,7 +1209,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                     protocol: _protocol,
                     date: _date,
                     invite: [for (final i in _invite) AppStore.contacts[i]],
-                    payNow: _payNow && s.balance >= _quota,
+                    payNow: !s.walletConnected && _payNow && s.balance >= _quota,
                   );
                   Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => GroupScreen(g, openInviteOnMount: true)));
                 },
@@ -1190,7 +1331,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
 
   Widget _step3(int n, double projected) {
     final s = Store.of(context);
-    final hasFunds = s.balance >= _quota;
+    final hasFunds = !s.walletConnected && s.balance >= _quota;
     return Column(
       key: const ValueKey(2),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1511,6 +1652,9 @@ class ProfileTab extends StatelessWidget {
                     leading: const Icon(Icons.account_balance_wallet_outlined),
                     title: const Text('Tu cuenta (Solana)'),
                     subtitle: Text(shortWallet, style: monoStyle.copyWith(color: textSecondary, fontSize: 12.5)),
+                    onTap: s.walletConnected && s.explorerUrl != null
+                        ? () => SolanaWeb.openUrl(s.explorerUrl!)
+                        : null,
                     trailing: IconButton(
                       tooltip: 'Copiar dirección',
                       icon: const Icon(Icons.copy_rounded, size: 19),

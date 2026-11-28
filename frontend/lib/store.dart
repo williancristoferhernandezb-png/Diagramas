@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import 'solana_web.dart';
+
 // Maqueta interactiva: estado en memoria (sin red ni firma on-chain real).
 
 enum MStatus { invited, paid, flaked, attended }
@@ -46,6 +48,8 @@ class Expense {
   final bool hasReceipt;
   final Set<String> yes = {}, no = {};
   EStatus status = EStatus.pending;
+  String? txSignature;
+  String? get explorerUrl => txSignature == null ? null : 'https://explorer.solana.com/tx/$txSignature?cluster=devnet';
   final DateTime at = DateTime.now();
   Expense(this.id, this.payerId, this.desc, this.amount, this.category, {this.hasReceipt = true});
 }
@@ -54,8 +58,10 @@ class Activity {
   final String groupId, group, text;
   final IconData icon;
   final ActivityType type;
+  final String? txSignature;
+  String? get explorerUrl => txSignature == null ? null : 'https://explorer.solana.com/tx/$txSignature?cluster=devnet';
   final DateTime at = DateTime.now();
-  Activity(this.group, this.text, this.icon, {this.groupId = '', this.type = ActivityType.info});
+  Activity(this.group, this.text, this.icon, {this.groupId = '', this.type = ActivityType.info, this.txSignature});
 }
 
 class MemberSettlement {
@@ -78,6 +84,8 @@ class Settlement {
   final double subsidyPerAttendee, yieldPerAttendee, expenseSharePerAttendee, netPerAttendee, normalNetWithoutFlakers;
   final int attendees, flakers, pendingCheckIns;
   final List<MemberSettlement> ledger;
+  final String? txSignature;
+  String? get explorerUrl => txSignature == null ? null : 'https://explorer.solana.com/tx/$txSignature?cluster=devnet';
   Settlement({
     required this.deposits,
     required this.penalties,
@@ -95,6 +103,7 @@ class Settlement {
     this.netPerAttendee = 0,
     this.normalNetWithoutFlakers = 0,
     this.ledger = const [],
+    this.txSignature,
   });
 }
 
@@ -153,7 +162,7 @@ class Group {
   }
 
   /// Reparto final: asistentes se llevan el bote; quien canceló recupera su garantía menos la retención.
-  Settlement computeSettlement({bool projectPendingAsFlaked = false}) {
+  Settlement computeSettlement({bool projectPendingAsFlaked = false, String? txSignature}) {
     final pendingCheckIns = by(MStatus.paid).length;
     final attendedCount = by(MStatus.attended).length;
     final alreadyFlakedCount = by(MStatus.flaked).length;
@@ -242,6 +251,7 @@ class Group {
       netPerAttendee: netPerAtt,
       normalNetWithoutFlakers: normalNet,
       ledger: ledger,
+      txSignature: txSignature,
     );
   }
 }
@@ -262,14 +272,73 @@ class AppStore extends ChangeNotifier {
   bool notifDeposits = true, notifVotes = true, faceIdPay = true;
   static const me = 'me';
 
+  // ── Solana wallet real ──
+  bool walletConnected = false;   // ¿Phantom/Solflare conectado?
+  double solBalance = 0;          // Balance SOL real
+  double usdcBalance = 0;        // Balance USDC real (si aplica)
+  String? walletProvider;         // "Phantom", "Solflare", etc.
+  String? explorerUrl;            // Link al explorer de esta wallet
+
   final List<Group> groups = [];
   final List<Activity> feed = [];
   Timer? _ticker;
 
   static const contacts = ['Ana López', 'Luis Pérez', 'Sofía Ruiz', 'Marco Díaz', 'Valeria Gil', 'Diego Mora', 'Carolina Paz'];
 
-  void log(Group g, String t, IconData i, {ActivityType type = ActivityType.info}) {
-    feed.insert(0, Activity(g.name, t, i, groupId: g.id, type: type));
+  bool _solanaInitStarted = false;
+
+  String _shortTx(String? sig) => sig == null ? '' : (sig.length > 12 ? '${sig.substring(0, 12)}…' : sig);
+
+  void log(Group g, String t, IconData i, {ActivityType type = ActivityType.info, String? txSignature}) {
+    feed.insert(0, Activity(g.name, t, i, groupId: g.id, type: type, txSignature: txSignature));
+  }
+
+  /// Inicializa listeners de wallet Solana e intenta reconexión automática silenciosa.
+  Future<void> initSolana() async {
+    if (_solanaInitStarted || _disposed) return;
+    _solanaInitStarted = true;
+
+    SolanaWeb.registerEventListeners(
+      onAccountChanged: (newPubkey) {
+        if (_disposed || !walletConnected) return;
+        if (newPubkey == null || newPubkey.isEmpty) {
+          logout(skipBridgeDisconnect: true);
+          return;
+        }
+        if (newPubkey != wallet) {
+          wallet = newPubkey;
+          explorerUrl = 'https://explorer.solana.com/address/$newPubkey?cluster=devnet';
+          notifyListeners();
+          refreshWalletBalance();
+        }
+      },
+      onDisconnected: () {
+        if (_disposed || !walletConnected) return;
+        logout(skipBridgeDisconnect: true);
+      },
+    );
+
+    final res = await SolanaWeb.autoConnect();
+    if (_disposed || loggedIn) return;
+    if (res['connected'] == true && res['publicKey'] != null) {
+      final pubkey = res['publicKey'] as String;
+      final provider = (res['provider'] as String?) ?? 'Phantom';
+      final savedName = (res['savedName'] as String?) ?? '';
+      loginWithWallet(pubkey, provider);
+      await refreshWalletBalance();
+      if (!_disposed && savedName.isNotEmpty && !onboarded) {
+        finishProfile(savedName);
+      }
+    }
+  }
+
+  /// Consulta y sincroniza el balance SOL real de la wallet conectada.
+  Future<void> refreshWalletBalance() async {
+    if (_disposed || !walletConnected || wallet.isEmpty) return;
+    final bal = await SolanaWeb.getBalance(wallet);
+    if (!_disposed && walletConnected && bal['sol'] != null) {
+      updateBalances(sol: (bal['sol'] as num).toDouble());
+    }
   }
 
   // ---------- auth ----------
@@ -281,12 +350,50 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Login con wallet Solana real (Phantom/Solflare).
+  void loginWithWallet(String pubkey, String provider) {
+    authMethod = provider;
+    email = '';
+    wallet = pubkey;
+    walletConnected = true;
+    walletProvider = provider;
+    explorerUrl = 'https://explorer.solana.com/address/$pubkey?cluster=devnet';
+    loggedIn = true;
+    notifyListeners();
+  }
+
+  /// Actualiza los balances de SOL (y opcionalmente USDC) desde la blockchain.
+  void updateBalances({double? sol, double? usdc}) {
+    if (sol != null) solBalance = sol;
+    if (usdc != null) usdcBalance = usdc;
+    if (walletConnected) balance = solBalance;
+    notifyListeners();
+  }
+
+  /// Simular airdrop para pruebas cuando el faucet no funciona.
+  void simulateAirdrop(double sol) {
+    solBalance += sol;
+    if (walletConnected) balance = solBalance;
+    notifyListeners();
+  }
+
+  /// Desconectar wallet y cerrar sesión limpia.
+  Future<void> disconnectWallet() async {
+    await logout();
+  }
+
   void finishProfile(String n) {
     final fallback = email.contains('@') && !email.startsWith('alex@') ? email.split('@').first : 'Alex';
     name = n.trim().isEmpty ? fallback : n.trim();
-    balance = 250;
+
+    if (walletConnected) {
+      balance = solBalance;
+      SolanaWeb.saveProfileName(name);
+    } else {
+      balance = 250;
+      _seed();
+    }
     onboarded = true;
-    _seed();
     _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     notifyListeners();
   }
@@ -298,7 +405,10 @@ class AppStore extends ChangeNotifier {
   }
 
   void updateProfile(String n) {
-    if (n.trim().isNotEmpty) name = n.trim();
+    if (n.trim().isNotEmpty) {
+      name = n.trim();
+      if (walletConnected) SolanaWeb.saveProfileName(name);
+    }
     for (final g in groups) {
       final idx = g.members.indexWhere((m) => m.id == me);
       if (idx != -1) {
@@ -309,7 +419,8 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void logout() {
+  Future<void> logout({bool skipBridgeDisconnect = false}) async {
+    final wasWalletConnected = walletConnected;
     _ticker?.cancel();
     _ticker = null;
     for (final t in _pendingTimers) {
@@ -322,11 +433,19 @@ class AppStore extends ChangeNotifier {
     name = '';
     wallet = '';
     balance = 0;
+    walletConnected = false;
+    walletProvider = null;
+    solBalance = 0;
+    usdcBalance = 0;
+    explorerUrl = null;
     _seq = 0;
     notifDeposits = notifVotes = faceIdPay = true;
     groups.clear();
     feed.clear();
     notifyListeners();
+    if (wasWalletConnected && !skipBridgeDisconnect) {
+      await SolanaWeb.disconnect();
+    }
   }
 
   // 1 segundo real = 1 hora de rendimiento, para que se vea moverse en la demo.
@@ -381,7 +500,7 @@ class AppStore extends ChangeNotifier {
     required List<String> invite,
     bool payNow = false,
   }) {
-    final canPay = payNow && balance >= quota;
+    final canPay = !walletConnected && payNow && balance >= quota;
     if (canPay) balance -= quota;
     final g = Group(
       id: _id(),
@@ -460,13 +579,27 @@ class AppStore extends ChangeNotifier {
     return g;
   }
 
-  void deposit(Group g) {
+  void deposit(Group g, {bool fromWallet = false, double? solSpent, String? txSignature}) {
     if (g.settled != null) return;
     final m = g.member(me);
-    if (m.status != MStatus.invited || balance < g.quota) return;
-    balance -= g.quota;
-    m.status = MStatus.paid;
-    log(g, 'Aportaste ${usd(g.quota)} → ya rinde en ${g.protocol}', Icons.savings, type: ActivityType.deposit);
+    if (m.status != MStatus.invited) return;
+
+    if (fromWallet) {
+      m.status = MStatus.paid;
+      if (txSignature != null) {
+        log(g, 'Aportaste ${usd(g.quota)} via Solana (${solSpent?.toStringAsFixed(4) ?? "?"} SOL) · TX: ${_shortTx(txSignature)}',
+            Icons.savings, type: ActivityType.deposit, txSignature: txSignature);
+      } else {
+        log(g, 'Aportaste ${usd(g.quota)} → ya rinde en ${g.protocol}',
+            Icons.savings, type: ActivityType.deposit);
+      }
+    } else {
+      if (balance < g.quota) return;
+      balance -= g.quota;
+      m.status = MStatus.paid;
+      log(g, 'Aportaste ${usd(g.quota)} → ya rinde en ${g.protocol}',
+          Icons.savings, type: ActivityType.deposit);
+    }
     notifyListeners();
   }
 
@@ -488,7 +621,7 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  String? cancel(Group g, String uid) {
+  String? cancel(Group g, String uid, {String? refundTxSignature, double? refundedSOL}) {
     if (g.settled != null) return 'Este bote ya fue cerrado';
     final m = g.maybeMember(uid);
     if (m == null || m.status != MStatus.paid) return 'Solo aplica para aportes confirmados';
@@ -497,12 +630,16 @@ class AppStore extends ChangeNotifier {
       return 'El bote ya cubrió gastos con estos fondos y no permite cancelar';
     }
     m.status = MStatus.flaked;
-    if (uid == me) balance += refund;
+    if (!walletConnected && uid == me) balance += refund;
+    final txInfo = refundTxSignature != null
+        ? ' · TX: ${_shortTx(refundTxSignature)}'
+        : '';
     log(
       g,
-      '${uid == me ? 'Cancelaste asistencia' : '${m.name} canceló'}: ${usd(g.quota * g.penalty)} retenidos para el grupo',
+      '${uid == me ? 'Cancelaste asistencia' : '${m.name} canceló'}: ${usd(g.quota * g.penalty)} retenidos para el grupo$txInfo',
       Icons.cancel,
       type: ActivityType.penalty,
+      txSignature: refundTxSignature,
     );
     notifyListeners();
     return null;
@@ -601,12 +738,50 @@ class AppStore extends ChangeNotifier {
         log(g, 'Aprobado, pero faltan ${usd(e.amount - g.vault)} en el bote para ${e.desc}', Icons.warning, type: ActivityType.expense);
       } else {
         e.status = EStatus.paid;
-        if (e.payerId == me) balance += e.amount;
         final payerName = g.maybeMember(e.payerId)?.name ?? 'Integrante';
-        log(g, 'Reembolsados ${usd(e.amount)} a $payerName por ${e.desc}', Icons.bolt, type: ActivityType.expense);
+        if (walletConnected) {
+          log(g, 'Reembolso aprobado: ${usd(e.amount)} a $payerName por ${e.desc}', Icons.bolt, type: ActivityType.expense);
+          if (e.payerId == me && wallet.isNotEmpty) {
+            _disburseExpenseOnChain(g, e);
+          }
+        } else {
+          if (e.payerId == me) balance += e.amount;
+          log(g, 'Reembolsados ${usd(e.amount)} a $payerName por ${e.desc}', Icons.bolt, type: ActivityType.expense);
+        }
       }
     }
     notifyListeners();
+  }
+
+  Future<void> _disburseExpenseOnChain(Group g, Expense e) async {
+    final solAmount = e.amount * 0.005;
+    if (solAmount <= 0 || wallet.isEmpty) return;
+    final res = await SolanaWeb.requestRefund(
+      wallet,
+      solAmount,
+      reason: 'Gasto: ${e.desc} (${g.name})',
+    );
+    if (_disposed || !walletConnected || !loggedIn) return;
+    if (res['success'] == true) {
+      final sig = res['signature'] as String?;
+      e.txSignature = sig;
+      log(
+        g,
+        '💸 Reembolso on-chain: ${solAmount.toStringAsFixed(4)} SOL por ${e.desc} · TX: ${_shortTx(sig)}',
+        Icons.bolt,
+        type: ActivityType.expense,
+        txSignature: sig,
+      );
+      await refreshWalletBalance();
+    } else {
+      log(
+        g,
+        '⚠️ Reembolso en app (${e.desc}), sin TX on-chain: ${res['error'] ?? 'vault sin fondos'}',
+        Icons.warning_amber_rounded,
+        type: ActivityType.expense,
+      );
+      notifyListeners();
+    }
   }
 
   // ---------- check-in y cierre ----------
@@ -637,18 +812,27 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Settlement closeAndSettle(Group g) {
+  Settlement closeAndSettle(Group g, {String? txSignature, double? settledSOL}) {
     if (g.settled != null) return g.settled!;
     if (g.by(MStatus.attended).isEmpty) return g.computeSettlement(projectPendingAsFlaked: true);
     // Quien pagó pero no confirmó asistencia cuenta como cancelación
     for (final m in g.by(MStatus.paid).toList()) {
       m.status = MStatus.flaked;
-      if (m.id == me) balance += g.quota * (1 - g.penalty);
+      if (!walletConnected && m.id == me) balance += g.quota * (1 - g.penalty);
     }
-    final s = g.computeSettlement(projectPendingAsFlaked: true);
+    final s = g.computeSettlement(projectPendingAsFlaked: true, txSignature: txSignature);
     g.settled = s;
-    if (g.maybeMember(me)?.status == MStatus.attended) balance += s.perAttendee;
-    log(g, 'Bote cerrado: ${usd(s.perAttendee)} enviados a cada asistente', Icons.celebration, type: ActivityType.settlement);
+    if (!walletConnected && g.maybeMember(me)?.status == MStatus.attended) balance += s.perAttendee;
+    final txSuffix = txSignature != null
+        ? ' · ${settledSOL?.toStringAsFixed(4) ?? ''} SOL · TX: ${_shortTx(txSignature)}'
+        : '';
+    log(
+      g,
+      'Bote cerrado: ${usd(s.perAttendee)} enviados a cada asistente$txSuffix',
+      Icons.celebration,
+      type: ActivityType.settlement,
+      txSignature: txSignature,
+    );
     notifyListeners();
     return s;
   }

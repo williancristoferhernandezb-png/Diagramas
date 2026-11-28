@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'solana_web.dart';
 import 'store.dart';
 import 'theme.dart';
 
@@ -281,6 +282,21 @@ class _OnboardingState extends State<Onboarding> {
   Widget _authButtons(AppStore s) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
+      // ── Botón Phantom (wallet real) ──
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF512DA8),
+            foregroundColor: Colors.white,
+            minimumSize: const Size(48, 50),
+          ),
+          icon: const Text('👻', style: TextStyle(fontSize: 20)),
+          label: const Text('Conectar Phantom'),
+          onPressed: () => _connectPhantom(s),
+        ),
+      ),
+      const SizedBox(height: 10),
       SizedBox(
         width: double.infinity,
         child: FilledButton.icon(
@@ -325,6 +341,61 @@ class _OnboardingState extends State<Onboarding> {
       ),
     ],
   );
+
+  Future<void> _connectPhantom(AppStore s) async {
+    final detection = SolanaWeb.detect();
+    if (detection['found'] != true) {
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Row(
+            children: [
+              Text('👻 ', style: TextStyle(fontSize: 24)),
+              Expanded(child: Text('Phantom no detectado')),
+            ],
+          ),
+          content: const Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Necesitas la extensión Phantom para conectar tu wallet.'),
+              SizedBox(height: 12),
+              Text('1. Instala Phantom desde phantom.app', style: TextStyle(fontSize: 13)),
+              Text('2. Crea o importa una wallet', style: TextStyle(fontSize: 13)),
+              Text('3. Cambia a Devnet en Settings', style: TextStyle(fontSize: 13)),
+              Text('4. Recarga esta página', style: TextStyle(fontSize: 13)),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Entendido'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    final result = await SolanaWeb.connect();
+    if (!mounted) return;
+
+    if (result['connected'] == true && result['publicKey'] != null) {
+      final pubkey = result['publicKey'] as String;
+      final providerName = detection['name'] as String? ?? 'Wallet';
+      s.loginWithWallet(pubkey, providerName);
+      SolanaWeb.getBalance(pubkey).then((bal) {
+        if (bal['sol'] != null) {
+          s.updateBalances(sol: (bal['sol'] as num).toDouble());
+        }
+      });
+      snack(context, '✅ Wallet conectada: ${pubkey.substring(0, 6)}…${pubkey.substring(pubkey.length - 4)}');
+    } else {
+      final error = result['error'] ?? 'Error desconocido';
+      snack(context, '❌ $error');
+    }
+  }
 
   Widget _socialBtn(String label, Widget icon, VoidCallback onTap) => OutlinedButton.icon(
     style: OutlinedButton.styleFrom(
@@ -746,22 +817,33 @@ class _WalletSetupState extends State<WalletSetup> {
   }
 
   Future<void> _run() async {
+    final s = Store.of(context);
     for (var i = 1; i <= 4; i++) {
-      await Future.delayed(const Duration(milliseconds: 340));
+      await Future.delayed(Duration(milliseconds: s.walletConnected ? 420 : 340));
       if (!mounted) return;
       setState(() => _step = i);
+      if (i == 2 && s.walletConnected) {
+        await s.refreshWalletBalance();
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final s = Store.of(context);
-    final steps = [
-      'Creando tu cuenta segura',
-      'Protegiendo acceso con ${s.authMethod}',
-      'Activando transferencias con Gas \$0',
-      'Conectando dólares digitales (USDC)',
-    ];
+    final steps = s.walletConnected
+        ? [
+            'Conectando con ${s.walletProvider ?? s.authMethod}',
+            'Verificando balance en Solana Devnet',
+            'Activando firmas y bóveda on-chain',
+            'Sincronizando sesión (${s.solBalance.toStringAsFixed(4)} SOL)',
+          ]
+        : [
+            'Creando tu cuenta segura',
+            'Protegiendo acceso con ${s.authMethod}',
+            'Activando transferencias con Gas \$0',
+            'Conectando dólares digitales (USDC)',
+          ];
     final done = _step >= steps.length;
 
     return Scaffold(

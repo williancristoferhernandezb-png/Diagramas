@@ -1,0 +1,4 @@
+node_modules/
+.admin-wallet.json
+.env
+*.log

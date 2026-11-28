@@ -101,6 +101,54 @@
       }, 320);
     });
   </script>
+  <!-- Buffer polyfill: primario CDN, fallback inline -->
+  <script src="https://bundle.run/buffer@6.0.3"></script>
+  <script>
+    // Asegurar Buffer global para @solana/web3.js
+    (function() {
+      if (typeof window.buffer !== 'undefined' && window.buffer.Buffer) {
+        window.Buffer = window.buffer.Buffer;
+        globalThis.Buffer = window.buffer.Buffer;
+        console.log('✅ Buffer cargado desde CDN');
+      } else {
+        // Fallback: Polyfill mínimo de Buffer para que @solana/web3.js arranque
+        console.warn('⚠️ CDN Buffer no cargó, usando polyfill inline');
+        var BufferPolyfill = {
+          from: function(data, enc) {
+            if (typeof data === 'string') {
+              if (enc === 'base64') {
+                var bin = atob(data);
+                var arr = new Uint8Array(bin.length);
+                for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+                return arr;
+              }
+              return new TextEncoder().encode(data);
+            }
+            return new Uint8Array(data);
+          },
+          alloc: function(size) { return new Uint8Array(size); },
+          isBuffer: function(b) { return b instanceof Uint8Array; },
+          concat: function(list, totalLength) {
+            if (!totalLength) totalLength = list.reduce(function(a,b){return a+b.length;}, 0);
+            var out = new Uint8Array(totalLength);
+            var offset = 0;
+            for (var i = 0; i < list.length; i++) {
+              out.set(list[i], offset);
+              offset += list[i].length;
+            }
+            return out;
+          }
+        };
+        BufferPolyfill.Buffer = BufferPolyfill;
+        window.Buffer = BufferPolyfill;
+        globalThis.Buffer = BufferPolyfill;
+        window.buffer = { Buffer: BufferPolyfill };
+      }
+      console.log('Buffer disponible:', typeof window.Buffer !== 'undefined');
+    })();
+  </script>
+  <script src="https://unpkg.com/@solana/web3.js@1.98.0/lib/index.iife.min.js"></script>
+  <script src="solana_bridge.js"></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

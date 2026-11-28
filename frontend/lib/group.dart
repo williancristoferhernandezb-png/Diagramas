@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'solana_web.dart';
 import 'store.dart';
 import 'theme.dart';
 
@@ -469,6 +470,24 @@ class PotTab extends StatelessWidget {
                     '${g.committed} de ${g.members.length} cuotas de ${usd(g.quota, 0)} · ${days > 0 ? 'faltan $days días' : formatCountdown(g.date)}',
                     style: const TextStyle(color: textSecondary, fontSize: 12),
                   ),
+                  // Botón "Ver Vault en Explorer" cuando wallet conectada
+                  if (s.walletConnected) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: accentPrimary,
+                          side: BorderSide(color: accentPrimary.withValues(alpha: 0.3)),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        onPressed: () => _showVaultInfo(context),
+                        icon: const Icon(Icons.account_balance_rounded, size: 16),
+                        label: const Text('Ver Vault en Explorer', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -805,13 +824,16 @@ class _LegendDot extends StatelessWidget {
 
 void _depositSheet(BuildContext context, Group g) {
   final s = Store.of(context);
-  var method = 0;
+  var method = s.walletConnected ? 1 : 0; // Si hay Phantom, preseleccionar wallet
+  var sending = false;
   showAdaptiveModal(
     context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) {
         final short = s.balance < g.quota;
         final estYield = g.quota * g.apy / 365 * max(0, daysUntil(g.date));
+        // Convertir cuota USDC a SOL (aproximación 1 USDC ≈ 0.005 SOL para demo)
+        final solCost = g.quota * 0.005;
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -857,49 +879,103 @@ void _depositSheet(BuildContext context, Group g) {
               ),
             ),
             const SizedBox(height: 12),
-            for (final (i, title, sub, icon) in [
-              (0, 'Saldo SplitYield', 'Disponible ${usd(s.balance)}', Icons.account_balance_wallet_outlined),
-              (1, 'Otra wallet (QR)', 'Desde Phantom, Solflare u otra app', Icons.qr_code_rounded),
-              (2, 'Tarjeta de débito o crédito', 'Paga directo y deposita en USDC', Icons.credit_card_rounded),
-            ])
+            // ── Opciones DEMO (sin wallet) ──
+            if (!s.walletConnected)
+              for (final (i, title, sub, icon) in [
+                (0, 'Saldo SplitYield', 'Disponible ${usd(s.balance)}', Icons.account_balance_wallet_outlined),
+                (1, 'Otra wallet (QR)', 'Desde Phantom, Solflare u otra app', Icons.qr_code_rounded),
+                (2, 'Tarjeta de débito o crédito', 'Paga directo y deposita en USDC', Icons.credit_card_rounded),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: HoverCard(
+                    borderColor: method == i ? yieldMint : borderSubtle,
+                    onTap: () => set(() => method = i),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      child: Row(
+                        children: [
+                          Icon(icon, color: method == i ? yieldMint : textSecondary),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                                Text(sub, style: tabularStyle.copyWith(color: textSecondary, fontSize: 12)),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            method == i ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                            color: method == i ? yieldMint : textMuted,
+                            size: 20,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            // ── Opción Phantom Wallet (real) ──
+            if (s.walletConnected)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: HoverCard(
-                  borderColor: method == i ? yieldMint : borderSubtle,
-                  onTap: () => set(() => method = i),
+                  borderColor: yieldMint,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     child: Row(
                       children: [
-                        Icon(icon, color: method == i ? yieldMint : textSecondary),
+                        const Icon(Icons.account_balance_wallet_rounded, color: Colors.purple),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
-                              Text(sub, style: tabularStyle.copyWith(color: textSecondary, fontSize: 12)),
+                              Text('${s.walletProvider ?? "Phantom"} Wallet', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                              Text(
+                                '${s.solBalance.toStringAsFixed(4)} SOL · ${s.wallet.substring(0, 6)}…${s.wallet.substring(s.wallet.length - 4)}',
+                                style: tabularStyle.copyWith(color: textSecondary, fontSize: 12),
+                              ),
                             ],
                           ),
                         ),
-                        Icon(
-                          method == i ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-                          color: method == i ? yieldMint : textMuted,
-                          size: 20,
-                        ),
+                        const Icon(Icons.radio_button_checked_rounded, color: yieldMint, size: 20),
                       ],
                     ),
                   ),
                 ),
               ),
-            if (method == 1)
+            if (s.walletConnected)
+              Container(
+                padding: const EdgeInsets.all(10),
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(
+                  color: accentPrimary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: accentPrimary.withValues(alpha: 0.2)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline_rounded, color: accentPrimary, size: 16),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Se enviarán ${solCost.toStringAsFixed(4)} SOL desde tu wallet. Phantom te pedirá confirmar.',
+                        style: const TextStyle(fontSize: 12, color: textSecondary),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (!s.walletConnected && method == 1)
               Center(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: FakeQr('solana:vault-${g.code}?amount=${g.quota}', size: 140),
                 ),
               ),
-            if (method == 0 && short)
+            if (method == 0 && short && !s.walletConnected)
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(color: statusWarn.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
@@ -919,27 +995,75 @@ void _depositSheet(BuildContext context, Group g) {
                 ),
               ),
             const SizedBox(height: 10),
-            const Row(
+            Row(
               children: [
-                Text('Red: Solana', style: TextStyle(color: textMuted, fontSize: 12)),
-                Spacer(),
-                Text('Sin frases semilla · Gas \$0', style: TextStyle(color: textSecondary, fontSize: 12)),
+                Text(
+                  s.walletConnected ? 'Red: Solana Devnet' : 'Red: Solana',
+                  style: const TextStyle(color: textMuted, fontSize: 12),
+                ),
+                const Spacer(),
+                Text(
+                  s.walletConnected ? 'Gas: ~0.000005 SOL' : 'Sin frases semilla · Gas \$0',
+                  style: const TextStyle(color: textSecondary, fontSize: 12),
+                ),
               ],
             ),
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                icon: Icon(s.faceIdPay ? Icons.fingerprint_rounded : Icons.check_rounded, size: 19),
-                label: Text(s.faceIdPay ? 'Confirmar ${usd(g.quota, 0)} con biometría' : 'Confirmar aporte · ${usd(g.quota, 0)}'),
-                onPressed: method == 0 && short
+                icon: Icon(
+                  sending
+                      ? Icons.hourglass_top_rounded
+                      : (s.walletConnected ? Icons.send_rounded : (s.faceIdPay ? Icons.fingerprint_rounded : Icons.check_rounded)),
+                  size: 19,
+                ),
+                label: Text(
+                  sending
+                      ? 'Enviando transacción...'
+                      : (s.walletConnected
+                          ? 'Enviar ${solCost.toStringAsFixed(4)} SOL con ${s.walletProvider ?? "Phantom"}'
+                          : (s.faceIdPay ? 'Confirmar ${usd(g.quota, 0)} con biometría' : 'Confirmar aporte · ${usd(g.quota, 0)}')),
+                ),
+                onPressed: sending || (method == 0 && short && !s.walletConnected)
                     ? null
                     : () async {
-                        if (s.faceIdPay && !await biometric(c, 'Aportar ${usd(g.quota, 0)} USDC al bote')) return;
-                        if (method != 0) s.addFunds(g.quota);
-                        s.deposit(g);
-                        if (c.mounted) Navigator.pop(c);
-                        if (context.mounted) snack(context, 'Aporte confirmado. Ya está rindiendo en ${g.protocol}.');
+                        if (s.walletConnected) {
+                          // ── Transacción REAL con Phantom ──
+                          set(() => sending = true);
+                          try {
+                            final vaultInfo = await SolanaWeb.getVaultInfo();
+                            final vaultAddress = (vaultInfo['exists'] == true && vaultInfo['address'] is String)
+                                ? vaultInfo['address'] as String
+                                : SolanaWeb.vaultAddress;
+                            final result = await SolanaWeb.sendSOL(vaultAddress, solCost, groupName: g.name);
+                            if (result['success'] == true) {
+                              final txSig = result['signature'] as String?;
+                              s.deposit(g, fromWallet: true, solSpent: solCost, txSignature: txSig);
+                              await s.refreshWalletBalance();
+                              if (c.mounted) Navigator.pop(c);
+                              if (context.mounted) {
+                                final shortTx = txSig != null && txSig.length > 12 ? '${txSig.substring(0, 12)}...' : (txSig ?? '');
+                                snack(context, '✅ Aporte confirmado en Solana! TX: $shortTx');
+                              }
+                            } else {
+                              set(() => sending = false);
+                              if (context.mounted) {
+                                snack(context, '❌ ${result['error'] ?? 'Error en transacción'}');
+                              }
+                            }
+                          } catch (e) {
+                            set(() => sending = false);
+                            if (context.mounted) snack(context, '❌ Error: $e');
+                          }
+                        } else {
+                          // ── Modo DEMO ──
+                          if (s.faceIdPay && !await biometric(c, 'Aportar ${usd(g.quota, 0)} USDC al bote')) return;
+                          if (method != 0) s.addFunds(g.quota);
+                          s.deposit(g);
+                          if (c.mounted) Navigator.pop(c);
+                          if (context.mounted) snack(context, '✅ Aporte confirmado. Ya está rindiendo en ${g.protocol}.');
+                        }
                       },
               ),
             ),
@@ -950,31 +1074,235 @@ void _depositSheet(BuildContext context, Group g) {
   );
 }
 
+void _showVaultInfo(BuildContext context) {
+  showDialog(
+    context: context,
+    builder: (c) {
+      return FutureBuilder<Map<String, dynamic>>(
+        future: SolanaWeb.getVaultInfo(),
+        builder: (ctx, snap) {
+          final data = snap.data;
+          final loading = snap.connectionState != ConnectionState.done;
+          final exists = data?['exists'] == true;
+          final address = data?['address'] as String? ?? '...';
+          final balanceSOL = (data?['balanceSOL'] as num?)?.toDouble() ?? 0;
+          final explorerUrl = data?['explorerUrl'] as String? ?? '';
+          final recentTxs = (data?['recentTxs'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+
+          return AlertDialog(
+            title: const Row(
+              children: [
+                Icon(Icons.account_balance_rounded, color: accentPrimary, size: 22),
+                SizedBox(width: 8),
+                Text('Vault SplitYield', style: TextStyle(fontSize: 17)),
+              ],
+            ),
+            content: SizedBox(
+              width: 400,
+              child: loading
+                  ? const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Status
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: (exists ? yieldMint : statusDanger).withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(exists ? Icons.check_circle : Icons.error,
+                                  color: exists ? yieldMint : statusDanger, size: 18),
+                              const SizedBox(width: 8),
+                              Text(
+                                exists ? 'Vault activo en Solana Devnet' : 'Vault no encontrado',
+                                style: TextStyle(color: exists ? yieldMint : statusDanger, fontSize: 13, fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (exists) ...[
+                          const SizedBox(height: 14),
+                          const Text('Dirección', style: TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 4),
+                          GestureDetector(
+                            onTap: () {
+                              Clipboard.setData(ClipboardData(text: address));
+                              snack(context, '📋 Dirección copiada');
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              decoration: BoxDecoration(color: surface2, borderRadius: BorderRadius.circular(8)),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(address, style: monoStyle.copyWith(fontSize: 11.5), overflow: TextOverflow.ellipsis),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  const Icon(Icons.copy_rounded, size: 14, color: textSecondary),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          const Text('Balance del Vault', style: TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 4),
+                          Text('${balanceSOL.toStringAsFixed(6)} SOL', style: tabularStyle.copyWith(fontSize: 20, fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 14),
+                          if (recentTxs.isNotEmpty) ...[
+                            const Text('Transacciones recientes', style: TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 6),
+                            ...recentTxs.take(5).map((tx) => Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.receipt_long_rounded, size: 13, color: textSecondary),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      (tx['message'] as String?) ?? '',
+                                      style: const TextStyle(fontSize: 11, color: textSecondary),
+                                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )),
+                          ],
+                        ],
+                      ],
+                    ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cerrar')),
+              if (exists)
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: accentPrimary, foregroundColor: Colors.white),
+                  onPressed: () => SolanaWeb.openUrl(explorerUrl),
+                  icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                  label: const Text('Ver en Solana Explorer'),
+                ),
+            ],
+          );
+        },
+      );
+    },
+  );
+}
+
 void _confirmCancel(BuildContext context, Group g, String uid) {
   final s = Store.of(context);
   final m = g.member(uid);
   final self = uid == AppStore.me;
+  final refundAmount = g.quota * (1 - g.penalty);
+  final penaltyAmount = g.quota * g.penalty;
+  final solRefund = refundAmount * 0.005; // Conversión USDC→SOL para devnet
+
   showDialog(
     context: context,
-    builder: (c) => AlertDialog(
-      title: Text(self ? '¿Cancelar tu asistencia?' : 'Simular: ${m.name} cancela'),
-      content: Text(
-        'Retención: ${usd(g.quota * g.penalty)} pasan al bote de quienes sí asisten.\n'
-        'Devolución: ${usd(g.quota * (1 - g.penalty))} ${self ? 'vuelven a tu saldo' : 'vuelven a ${m.name}'}.',
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Volver')),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: statusDanger, foregroundColor: Colors.white),
-          onPressed: () {
-            final err = s.cancel(g, uid);
-            Navigator.pop(c);
-            if (err != null) snack(context, err);
-          },
-          child: const Text('Cancelar asistencia'),
+    builder: (c) {
+      bool processing = false;
+      return StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: Text(self ? '¿Cancelar tu asistencia?' : 'Simular: ${m.name} cancela'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Retención: ${usd(penaltyAmount)} pasan al bote de quienes sí asisten.\n'
+                'Devolución: ${usd(refundAmount)} ${self ? 'vuelven a tu saldo' : 'vuelven a ${m.name}'}.',
+              ),
+              if (s.walletConnected && self) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: yieldMint.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: yieldMint.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.swap_horiz_rounded, color: yieldMint, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Se te devolverán ${solRefund.toStringAsFixed(4)} SOL a tu wallet via transacción on-chain.',
+                          style: const TextStyle(fontSize: 12.5, color: yieldMint),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (processing) ...[
+                const SizedBox(height: 12),
+                const Row(
+                  children: [
+                    SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                    SizedBox(width: 8),
+                    Text('Procesando reembolso en Solana...', style: TextStyle(fontSize: 12.5, color: textSecondary)),
+                  ],
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: processing ? null : () => Navigator.pop(c),
+              child: const Text('Volver'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: statusDanger, foregroundColor: Colors.white),
+              onPressed: processing
+                  ? null
+                  : () async {
+                      if (s.walletConnected && self) {
+                        // ── Cancelación con transacción REAL ──
+                        set(() => processing = true);
+                        try {
+                          final result = await SolanaWeb.requestRefund(
+                            s.wallet,
+                            solRefund,
+                            reason: 'Cancelación de ${g.name}',
+                          );
+                          if (result['success'] == true) {
+                            final txSig = result['signature'] as String?;
+                            final err = s.cancel(g, uid, refundTxSignature: txSig, refundedSOL: solRefund);
+                            // Actualizar balance SOL
+                            final balResult = await SolanaWeb.getBalance(s.wallet);
+                            s.updateBalances(sol: (balResult['sol'] as num?)?.toDouble() ?? 0);
+                            if (c.mounted) Navigator.pop(c);
+                            if (context.mounted) {
+                              snack(context, '✅ Cancelación confirmada. Reembolso: ${solRefund.toStringAsFixed(4)} SOL · TX: ${txSig?.substring(0, 12)}...');
+                            }
+                          } else {
+                            set(() => processing = false);
+                            if (context.mounted) {
+                              snack(context, '❌ Error en reembolso: ${result['error'] ?? 'Error desconocido'}');
+                            }
+                          }
+                        } catch (e) {
+                          set(() => processing = false);
+                          if (context.mounted) snack(context, '❌ Error: $e');
+                        }
+                      } else {
+                        // ── Modo DEMO ──
+                        final err = s.cancel(g, uid);
+                        Navigator.pop(c);
+                        if (err != null && context.mounted) snack(context, err);
+                      }
+                    },
+              child: Text(processing ? 'Procesando...' : 'Cancelar asistencia'),
+            ),
+          ],
         ),
-      ],
-    ),
+      );
+    },
   );
 }
 
@@ -1194,7 +1522,7 @@ class VotesTab extends StatelessWidget {
     final mine = o.voters.contains(AppStore.me);
     final win = p.closed && p.maxVotes > 0 && o.voters.length == p.maxVotes;
     final dimmed = p.closed && !win;
-    final voterMembers = [for (final id in o.voters) ?g.maybeMember(id)];
+    final voterMembers = [for (final id in o.voters) if (g.maybeMember(id) != null) g.maybeMember(id)!];
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -2042,8 +2370,12 @@ class _CloseTabState extends State<CloseTab> {
                                     ),
                                     TextButton(
                                       onPressed: () {
-                                        final err = s.cancel(g, m.id);
-                                        if (err != null) snack(context, err);
+                                        if (m.id == AppStore.me && s.walletConnected) {
+                                          _confirmCancel(context, g, m.id);
+                                        } else {
+                                          final err = s.cancel(g, m.id);
+                                          if (err != null) snack(context, err);
+                                        }
                                       },
                                       child: const Text('Faltó', style: TextStyle(color: statusDanger, fontSize: 12)),
                                     ),
@@ -2273,8 +2605,36 @@ class _CloseTabState extends State<CloseTab> {
                           ),
                         );
                         if (ok == true) {
-                          final r = s.closeAndSettle(g);
-                          if (context.mounted) snack(context, 'Bote cerrado: ${usd(r.perAttendee)} enviados a cada asistente');
+                          if (s.walletConnected) {
+                            final myStatus = g.maybeMember(AppStore.me)?.status;
+                            final payoutUsdc = myStatus == MStatus.attended
+                                ? closingPreview.perAttendee
+                                : (myStatus == MStatus.paid ? closingPreview.flakerRefund : 0.0);
+                            if (payoutUsdc > 0) {
+                              final solPayout = payoutUsdc * 0.005;
+                              if (context.mounted) {
+                                snack(context, '⏳ Liquidando ${solPayout.toStringAsFixed(4)} SOL desde el vault...');
+                              }
+                              final res = await SolanaWeb.settleVault(s.wallet, solPayout, groupName: g.name);
+                              if (res['success'] == true) {
+                                final txSig = res['signature'] as String?;
+                                final r = s.closeAndSettle(g, txSignature: txSig, settledSOL: solPayout);
+                                await s.refreshWalletBalance();
+                                if (context.mounted) {
+                                  final shortTx = txSig != null && txSig.length > 12 ? '${txSig.substring(0, 12)}…' : (txSig ?? '');
+                                  snack(context, '✅ Bote liquidado: ${usd(r.perAttendee)} (${solPayout.toStringAsFixed(4)} SOL) · TX: $shortTx');
+                                }
+                              } else if (context.mounted) {
+                                snack(context, '❌ Error al liquidar en Solana: ${res['error'] ?? 'Error desconocido'}');
+                              }
+                            } else {
+                              final r = s.closeAndSettle(g);
+                              if (context.mounted) snack(context, 'Bote cerrado: ${usd(r.perAttendee)} enviados a cada asistente');
+                            }
+                          } else {
+                            final r = s.closeAndSettle(g);
+                            if (context.mounted) snack(context, 'Bote cerrado: ${usd(r.perAttendee)} enviados a cada asistente');
+                          }
                         }
                       },
                 child: const Text('Cerrar plan y repartir'),

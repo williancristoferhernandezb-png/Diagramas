@@ -7,7 +7,7 @@ import 'theme.dart';
 
 export 'theme.dart';
 
-void main() => runApp(SplitYieldApp(store: AppStore()));
+void main() => runApp(SplitYieldApp(store: AppStore()..initSolana()));
 
 class SplitYieldApp extends StatelessWidget {
   final AppStore store;
