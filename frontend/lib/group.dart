@@ -826,6 +826,7 @@ void _depositSheet(BuildContext context, Group g) {
   final s = Store.of(context);
   var method = s.walletConnected ? 1 : 0; // Si hay Phantom, preseleccionar wallet
   var sending = false;
+  final isUSDC = g.currency == 'USDC';
   showAdaptiveModal(
     context,
     builder: (c) => StatefulBuilder(
@@ -961,8 +962,10 @@ void _depositSheet(BuildContext context, Group g) {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Se enviarán ${solCost.toStringAsFixed(4)} SOL desde tu wallet. Phantom te pedirá confirmar.',
-                        style: const TextStyle(fontSize: 12, color: textSecondary),
+                          isUSDC
+                              ? 'Se enviarán ${g.quota.toStringAsFixed(2)} USDC desde tu wallet. ${s.walletProvider ?? "Phantom"} te pedirá confirmar.'
+                              : 'Se enviarán ${solCost.toStringAsFixed(4)} SOL desde tu wallet. ${s.walletProvider ?? "Phantom"} te pedirá confirmar.',
+                          style: const TextStyle(fontSize: 12, color: textSecondary),
                       ),
                     ),
                   ],
@@ -1022,7 +1025,9 @@ void _depositSheet(BuildContext context, Group g) {
                   sending
                       ? 'Enviando transacción...'
                       : (s.walletConnected
-                          ? 'Enviar ${solCost.toStringAsFixed(4)} SOL con ${s.walletProvider ?? "Phantom"}'
+                          ? (isUSDC
+                              ? 'Enviar ${g.quota.toStringAsFixed(2)} USDC con ${s.walletProvider ?? "Phantom"}'
+                              : 'Enviar ${solCost.toStringAsFixed(4)} SOL con ${s.walletProvider ?? "Phantom"}')
                           : (s.faceIdPay ? 'Confirmar ${usd(g.quota, 0)} con biometría' : 'Confirmar aporte · ${usd(g.quota, 0)}')),
                 ),
                 onPressed: sending || (method == 0 && short && !s.walletConnected)
@@ -1036,10 +1041,21 @@ void _depositSheet(BuildContext context, Group g) {
                             final vaultAddress = (vaultInfo['exists'] == true && vaultInfo['address'] is String)
                                 ? vaultInfo['address'] as String
                                 : SolanaWeb.vaultAddress;
-                            final result = await SolanaWeb.sendSOL(vaultAddress, solCost, groupName: g.name);
+
+                            Map<String, dynamic> result;
+                            if (isUSDC) {
+                              result = await SolanaWeb.sendUSDC(vaultAddress, g.quota, groupName: g.name);
+                            } else {
+                              result = await SolanaWeb.sendSOL(vaultAddress, solCost, groupName: g.name);
+                            }
+
                             if (result['success'] == true) {
                               final txSig = result['signature'] as String?;
-                              s.deposit(g, fromWallet: true, solSpent: solCost, txSignature: txSig);
+                              s.deposit(g,
+                                  fromWallet: true,
+                                  solSpent: isUSDC ? null : solCost,
+                                  usdcSpent: isUSDC ? g.quota : null,
+                                  txSignature: txSig);
                               await s.refreshWalletBalance();
                               if (c.mounted) Navigator.pop(c);
                               if (context.mounted) {
@@ -1200,6 +1216,7 @@ void _confirmCancel(BuildContext context, Group g, String uid) {
   final refundAmount = g.quota * (1 - g.penalty);
   final penaltyAmount = g.quota * g.penalty;
   final solRefund = refundAmount * 0.005; // Conversión USDC→SOL para devnet
+  final isUSDC = g.currency == 'USDC';
 
   showDialog(
     context: context,
@@ -1231,7 +1248,9 @@ void _confirmCancel(BuildContext context, Group g, String uid) {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Se te devolverán ${solRefund.toStringAsFixed(4)} SOL a tu wallet via transacción on-chain.',
+                          isUSDC
+                              ? 'Se te devolverán ${refundAmount.toStringAsFixed(2)} USDC a tu wallet via transacción on-chain.'
+                              : 'Se te devolverán ${solRefund.toStringAsFixed(4)} SOL a tu wallet via transacción on-chain.',
                           style: const TextStyle(fontSize: 12.5, color: yieldMint),
                         ),
                       ),
@@ -1265,20 +1284,31 @@ void _confirmCancel(BuildContext context, Group g, String uid) {
                         // ── Cancelación con transacción REAL ──
                         set(() => processing = true);
                         try {
-                          final result = await SolanaWeb.requestRefund(
-                            s.wallet,
-                            solRefund,
-                            reason: 'Cancelación de ${g.name}',
-                          );
+                          Map<String, dynamic> result;
+                          if (isUSDC) {
+                            result = await SolanaWeb.requestRefundUSDC(
+                              s.wallet,
+                              refundAmount,
+                              reason: 'Cancelación de ${g.name}',
+                            );
+                          } else {
+                            result = await SolanaWeb.requestRefund(
+                              s.wallet,
+                              solRefund,
+                              reason: 'Cancelación de ${g.name}',
+                            );
+                          }
                           if (result['success'] == true) {
                             final txSig = result['signature'] as String?;
-                            final err = s.cancel(g, uid, refundTxSignature: txSig, refundedSOL: solRefund);
-                            // Actualizar balance SOL
-                            final balResult = await SolanaWeb.getBalance(s.wallet);
-                            s.updateBalances(sol: (balResult['sol'] as num?)?.toDouble() ?? 0);
+                            final err = s.cancel(g, uid, refundTxSignature: txSig, refundedSOL: isUSDC ? 0 : solRefund);
+                            // Actualizar balance
+                            await s.refreshWalletBalance();
                             if (c.mounted) Navigator.pop(c);
                             if (context.mounted) {
-                              snack(context, '✅ Cancelación confirmada. Reembolso: ${solRefund.toStringAsFixed(4)} SOL · TX: ${txSig?.substring(0, 12)}...');
+                              final amountLabel = isUSDC
+                                  ? '${refundAmount.toStringAsFixed(2)} USDC'
+                                  : '${solRefund.toStringAsFixed(4)} SOL';
+                              snack(context, '✅ Cancelación confirmada. Reembolso: $amountLabel · TX: ${txSig?.substring(0, 12)}...');
                             }
                           } else {
                             set(() => processing = false);
@@ -2611,18 +2641,31 @@ class _CloseTabState extends State<CloseTab> {
                                 ? closingPreview.perAttendee
                                 : (myStatus == MStatus.paid ? closingPreview.flakerRefund : 0.0);
                             if (payoutUsdc > 0) {
-                              final solPayout = payoutUsdc * 0.005;
-                              if (context.mounted) {
-                                snack(context, '⏳ Liquidando ${solPayout.toStringAsFixed(4)} SOL desde el vault...');
+                              final isUSDC = g.currency == 'USDC';
+                              Map<String, dynamic> res;
+                              if (isUSDC) {
+                                if (context.mounted) {
+                                  snack(context, '⏳ Liquidando ${payoutUsdc.toStringAsFixed(2)} USDC desde el vault...');
+                                }
+                                res = await SolanaWeb.settleVaultUSDC(s.wallet, payoutUsdc, groupName: g.name);
+                              } else {
+                                final solPayout = payoutUsdc * 0.005;
+                                if (context.mounted) {
+                                  snack(context, '⏳ Liquidando ${solPayout.toStringAsFixed(4)} SOL desde el vault...');
+                                }
+                                res = await SolanaWeb.settleVault(s.wallet, solPayout, groupName: g.name);
                               }
-                              final res = await SolanaWeb.settleVault(s.wallet, solPayout, groupName: g.name);
                               if (res['success'] == true) {
                                 final txSig = res['signature'] as String?;
-                                final r = s.closeAndSettle(g, txSignature: txSig, settledSOL: solPayout);
+                                final settledAmount = isUSDC ? payoutUsdc : payoutUsdc * 0.005;
+                                final r = s.closeAndSettle(g, txSignature: txSig, settledSOL: settledAmount);
                                 await s.refreshWalletBalance();
                                 if (context.mounted) {
                                   final shortTx = txSig != null && txSig.length > 12 ? '${txSig.substring(0, 12)}…' : (txSig ?? '');
-                                  snack(context, '✅ Bote liquidado: ${usd(r.perAttendee)} (${solPayout.toStringAsFixed(4)} SOL) · TX: $shortTx');
+                                  final amountLabel = isUSDC
+                                      ? '${payoutUsdc.toStringAsFixed(2)} USDC'
+                                      : '${settledAmount.toStringAsFixed(4)} SOL';
+                                  snack(context, '✅ Bote liquidado: ${usd(r.perAttendee)} ($amountLabel) · TX: $shortTx');
                                 }
                               } else if (context.mounted) {
                                 snack(context, '❌ Error al liquidar en Solana: ${res['error'] ?? 'Error desconocido'}');

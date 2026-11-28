@@ -46,11 +46,20 @@ external JSPromise<JSString> _jsSendSOL(JSString toAddress, JSNumber solAmount, 
 @JS('solanaRequestRefund')
 external JSPromise<JSString> _jsRequestRefund(JSString toAddress, JSNumber solAmount, JSString reason);
 
+@JS('solanaRequestRefundUSDC')
+external JSPromise<JSString> _jsRequestRefundUSDC(JSString toAddress, JSNumber usdcAmount, JSString reason);
+
 @JS('solanaSettleVault')
 external JSPromise<JSString> _jsSettleVault(JSString toAddress, JSNumber solAmount, JSString groupName);
 
+@JS('solanaSettleVaultUSDC')
+external JSPromise<JSString> _jsSettleVaultUSDC(JSString toAddress, JSNumber usdcAmount, JSString groupName);
+
 @JS('solanaGetVaultInfo')
 external JSPromise<JSString> _jsGetVaultInfo();
+
+@JS('solanaSendUSDC')
+external JSPromise<JSString> _jsSendUSDC(JSString toAddress, JSNumber usdcAmount, JSString groupName);
 
 @JS('solanaOpenUrl')
 external void _jsOpenUrl(JSString url);
@@ -178,6 +187,33 @@ class SolanaWeb {
   static Future<Map<String, dynamic>> settleVault(String toAddress, double solAmount, {String groupName = ''}) async {
     try {
       final r = await _jsSettleVault(toAddress.toJS, solAmount.toJS, groupName.toJS).toDart;
+      return _parse(r.toDart);
+    } catch (e) {
+      return {'success': false, 'error': e.toString()};
+    }
+  }
+
+  static Future<Map<String, dynamic>> sendUSDC(String toAddress, double usdcAmount, {String groupName = ''}) async {
+    try {
+      final r = await _jsSendUSDC(toAddress.toJS, usdcAmount.toJS, groupName.toJS).toDart;
+      return _parse(r.toDart);
+    } catch (e) {
+      return {'success': false, 'error': e.toString()};
+    }
+  }
+
+  static Future<Map<String, dynamic>> requestRefundUSDC(String toAddress, double usdcAmount, {String reason = 'cancelación'}) async {
+    try {
+      final r = await _jsRequestRefundUSDC(toAddress.toJS, usdcAmount.toJS, reason.toJS).toDart;
+      return _parse(r.toDart);
+    } catch (e) {
+      return {'success': false, 'error': e.toString()};
+    }
+  }
+
+  static Future<Map<String, dynamic>> settleVaultUSDC(String toAddress, double usdcAmount, {String groupName = ''}) async {
+    try {
+      final r = await _jsSettleVaultUSDC(toAddress.toJS, usdcAmount.toJS, groupName.toJS).toDart;
       return _parse(r.toDart);
     } catch (e) {
       return {'success': false, 'error': e.toString()};

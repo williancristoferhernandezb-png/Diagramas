@@ -112,6 +112,7 @@ class Group {
   String name, kind; // kind: clave de groupKinds (viaje, cena, cumple…)
   double quota, penalty, apy; // penalty 0..1, apy 0..1
   String protocol;
+  String currency; // 'SOL' o 'USDC' — moneda del depósito on-chain
   DateTime date;
   final List<Member> members;
   final List<Poll> polls = [];
@@ -130,6 +131,7 @@ class Group {
     required this.protocol,
     required this.date,
     required this.members,
+    this.currency = 'USDC',
   });
 
   Iterable<Member> by(MStatus s) => members.where((m) => m.status == s);
@@ -337,7 +339,19 @@ class AppStore extends ChangeNotifier {
     if (_disposed || !walletConnected || wallet.isEmpty) return;
     final bal = await SolanaWeb.getBalance(wallet);
     if (!_disposed && walletConnected && bal['sol'] != null) {
-      updateBalances(sol: (bal['sol'] as num).toDouble());
+      final solVal = (bal['sol'] as num).toDouble();
+      // También intentar obtener balance USDC desde el vault info
+      double usdcVal = usdcBalance;
+      try {
+        final vaultInfo = await SolanaWeb.getVaultInfo();
+        if (vaultInfo['usdcMint'] is String) {
+          final usdcBal = await SolanaWeb.getTokenBalance(wallet, vaultInfo['usdcMint'] as String);
+          if (usdcBal['amount'] != null) {
+            usdcVal = (usdcBal['amount'] as num).toDouble();
+          }
+        }
+      } catch (_) {}
+      updateBalances(sol: solVal, usdc: usdcVal);
     }
   }
 
@@ -499,6 +513,7 @@ class AppStore extends ChangeNotifier {
     required DateTime date,
     required List<String> invite,
     bool payNow = false,
+    String currency = 'USDC',
   }) {
     final canPay = !walletConnected && payNow && balance >= quota;
     if (canPay) balance -= quota;
@@ -513,6 +528,7 @@ class AppStore extends ChangeNotifier {
       protocol: protocol,
       date: date,
       members: [Member(me, this.name, canPay ? MStatus.paid : MStatus.invited), for (final c in invite) Member(_id(), c)],
+      currency: currency,
     );
     g.polls.add(Poll(_id(), '¿Qué fecha les cuadra mejor?', ['Viernes', 'Sábado', 'Domingo']));
     groups.insert(0, g);
@@ -579,7 +595,7 @@ class AppStore extends ChangeNotifier {
     return g;
   }
 
-  void deposit(Group g, {bool fromWallet = false, double? solSpent, String? txSignature}) {
+  void deposit(Group g, {bool fromWallet = false, double? solSpent, double? usdcSpent, String? txSignature}) {
     if (g.settled != null) return;
     final m = g.member(me);
     if (m.status != MStatus.invited) return;
@@ -587,7 +603,10 @@ class AppStore extends ChangeNotifier {
     if (fromWallet) {
       m.status = MStatus.paid;
       if (txSignature != null) {
-        log(g, 'Aportaste ${usd(g.quota)} via Solana (${solSpent?.toStringAsFixed(4) ?? "?"} SOL) · TX: ${_shortTx(txSignature)}',
+        final currLabel = g.currency == 'USDC'
+            ? '${usdcSpent?.toStringAsFixed(2) ?? "?"} USDC'
+            : '${solSpent?.toStringAsFixed(4) ?? "?"} SOL';
+        log(g, 'Aportaste ${usd(g.quota)} via Solana ($currLabel) · TX: ${_shortTx(txSignature)}',
             Icons.savings, type: ActivityType.deposit, txSignature: txSignature);
       } else {
         log(g, 'Aportaste ${usd(g.quota)} → ya rinde en ${g.protocol}',
@@ -754,33 +773,66 @@ class AppStore extends ChangeNotifier {
   }
 
   Future<void> _disburseExpenseOnChain(Group g, Expense e) async {
-    final solAmount = e.amount * 0.005;
-    if (solAmount <= 0 || wallet.isEmpty) return;
-    final res = await SolanaWeb.requestRefund(
-      wallet,
-      solAmount,
-      reason: 'Gasto: ${e.desc} (${g.name})',
-    );
-    if (_disposed || !walletConnected || !loggedIn) return;
-    if (res['success'] == true) {
-      final sig = res['signature'] as String?;
-      e.txSignature = sig;
-      log(
-        g,
-        '💸 Reembolso on-chain: ${solAmount.toStringAsFixed(4)} SOL por ${e.desc} · TX: ${_shortTx(sig)}',
-        Icons.bolt,
-        type: ActivityType.expense,
-        txSignature: sig,
+    if (wallet.isEmpty) return;
+
+    if (g.currency == 'USDC') {
+      // Reembolso directo en USDC (1:1 con el monto en dólares)
+      final res = await SolanaWeb.requestRefundUSDC(
+        wallet,
+        e.amount,
+        reason: 'Gasto: ${e.desc} (${g.name})',
       );
-      await refreshWalletBalance();
+      if (_disposed || !walletConnected || !loggedIn) return;
+      if (res['success'] == true) {
+        final sig = res['signature'] as String?;
+        e.txSignature = sig;
+        log(
+          g,
+          '💸 Reembolso on-chain: ${e.amount.toStringAsFixed(2)} USDC por ${e.desc} · TX: ${_shortTx(sig)}',
+          Icons.bolt,
+          type: ActivityType.expense,
+          txSignature: sig,
+        );
+        await refreshWalletBalance();
+      } else {
+        log(
+          g,
+          '⚠️ Reembolso en app (${e.desc}), sin TX on-chain: ${res['error'] ?? 'vault sin fondos'}',
+          Icons.warning_amber_rounded,
+          type: ActivityType.expense,
+        );
+        notifyListeners();
+      }
     } else {
-      log(
-        g,
-        '⚠️ Reembolso en app (${e.desc}), sin TX on-chain: ${res['error'] ?? 'vault sin fondos'}',
-        Icons.warning_amber_rounded,
-        type: ActivityType.expense,
+      // Reembolso en SOL (conversión demo: USDC × 0.005)
+      final solAmount = e.amount * 0.005;
+      if (solAmount <= 0) return;
+      final res = await SolanaWeb.requestRefund(
+        wallet,
+        solAmount,
+        reason: 'Gasto: ${e.desc} (${g.name})',
       );
-      notifyListeners();
+      if (_disposed || !walletConnected || !loggedIn) return;
+      if (res['success'] == true) {
+        final sig = res['signature'] as String?;
+        e.txSignature = sig;
+        log(
+          g,
+          '💸 Reembolso on-chain: ${solAmount.toStringAsFixed(4)} SOL por ${e.desc} · TX: ${_shortTx(sig)}',
+          Icons.bolt,
+          type: ActivityType.expense,
+          txSignature: sig,
+        );
+        await refreshWalletBalance();
+      } else {
+        log(
+          g,
+          '⚠️ Reembolso en app (${e.desc}), sin TX on-chain: ${res['error'] ?? 'vault sin fondos'}',
+          Icons.warning_amber_rounded,
+          type: ActivityType.expense,
+        );
+        notifyListeners();
+      }
     }
   }
 

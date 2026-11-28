@@ -850,6 +850,19 @@ app.get('/api/vault/info', async (req, res) => {
     if (!admin) return res.json({ exists: false, address: null });
 
     const balance = await connection.getBalance(admin.publicKey);
+
+    // Balance USDC del vault (si hay mint configurado)
+    let usdcBalance = 0;
+    if (serverState.usdcMint) {
+      try {
+        const ata = await getOrCreateAssociatedTokenAccount(
+          connection, admin, serverState.usdcMint, admin.publicKey
+        );
+        const tokenBal = await connection.getTokenAccountBalance(ata.address);
+        usdcBalance = tokenBal.value.uiAmount || 0;
+      } catch (_) {}
+    }
+
     const localBySig = new Map();
     for (const t of serverState.txLog) {
       if (t.txHash) localBySig.set(t.txHash, t);
@@ -886,11 +899,167 @@ app.get('/api/vault/info', async (req, res) => {
       address: admin.publicKey.toBase58(),
       balanceSOL: balance / LAMPORTS_PER_SOL,
       balanceLamports: balance,
+      usdcBalance,
+      usdcMint: serverState.usdcMint ? serverState.usdcMint.toBase58() : null,
       explorerUrl: `https://explorer.solana.com/address/${admin.publicKey.toBase58()}?cluster=devnet`,
       cluster: 'devnet',
       recentTxs: recentTxs.slice(0, 15),
     });
   } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ═══════════════════════════════════════════
+//  API: Info USDC del vault (para transfers SPL desde el frontend)
+// ═══════════════════════════════════════════
+app.get('/api/vault/usdc-info', async (req, res) => {
+  try {
+    const admin = serverState.adminWallet;
+    if (!admin) return res.json({ usdcMint: null, vaultAddress: null });
+
+    let usdcBalance = 0;
+    let tokenAccount = null;
+    if (serverState.usdcMint) {
+      try {
+        const ata = await getOrCreateAssociatedTokenAccount(
+          connection, admin, serverState.usdcMint, admin.publicKey
+        );
+        const tokenBal = await connection.getTokenAccountBalance(ata.address);
+        usdcBalance = tokenBal.value.uiAmount || 0;
+        tokenAccount = ata.address.toBase58();
+      } catch (_) {}
+    }
+
+    res.json({
+      usdcMint: serverState.usdcMint ? serverState.usdcMint.toBase58() : null,
+      vaultAddress: admin.publicKey.toBase58(),
+      tokenAccount,
+      usdcBalance,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ═══════════════════════════════════════════
+//  API: Refund USDC — Devolver USDC desde vault al usuario
+// ═══════════════════════════════════════════
+app.post('/api/vault/refund-usdc', async (req, res) => {
+  try {
+    const { toAddress, usdcAmount, reason } = req.body;
+    const admin = serverState.adminWallet;
+    if (!admin) return res.status(400).json({ error: 'Vault wallet no inicializada' });
+    if (!serverState.usdcMint) return res.status(400).json({ error: 'USDC mint no configurado. Ejecuta /api/setup/usdc primero.' });
+    if (!toAddress || !Number.isFinite(Number(usdcAmount)) || Number(usdcAmount) <= 0) {
+      return res.status(400).json({ error: 'Parámetros inválidos: toAddress y usdcAmount > 0 requeridos' });
+    }
+
+    let toPubkey;
+    try { toPubkey = new PublicKey(toAddress); } catch (_) {
+      return res.status(400).json({ error: 'Dirección Solana inválida' });
+    }
+
+    const amount = Math.round(Number(usdcAmount) * 1_000_000); // 6 decimales
+
+    // Obtener ATA del vault
+    const vaultAta = await getOrCreateAssociatedTokenAccount(
+      connection, admin, serverState.usdcMint, admin.publicKey
+    );
+
+    // Verificar balance
+    const vaultBal = await connection.getTokenAccountBalance(vaultAta.address);
+    if ((vaultBal.value.uiAmount || 0) < Number(usdcAmount)) {
+      return res.status(400).json({
+        error: 'Fondos USDC insuficientes en el vault',
+        vaultUSDC: vaultBal.value.uiAmount || 0,
+        requested: Number(usdcAmount),
+      });
+    }
+
+    // Obtener o crear ATA del destinatario
+    const toAta = await getOrCreateAssociatedTokenAccount(
+      connection, admin, serverState.usdcMint, toPubkey
+    );
+
+    logTx('info', `Reembolso USDC: ${usdcAmount} USDC → ${toAddress.slice(0, 8)}... (${reason || 'cancelación'})`);
+
+    const sig = await splTransfer(
+      connection, admin, vaultAta.address, toAta.address, admin, amount
+    );
+
+    logTx('tx', `💸 Reembolso USDC: ${usdcAmount} USDC → ${toAddress.slice(0, 8)}...`, sig);
+
+    const newBal = await connection.getTokenAccountBalance(vaultAta.address);
+    res.json({
+      success: true,
+      signature: sig,
+      explorer: `https://explorer.solana.com/tx/${sig}?cluster=devnet`,
+      refundedUSDC: Number(usdcAmount),
+      vaultBalance: newBal.value.uiAmount || 0,
+    });
+  } catch (err) {
+    logTx('err', `Error en reembolso USDC: ${err.message}`);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ═══════════════════════════════════════════
+//  API: Settle USDC — Liquidación final en USDC
+// ═══════════════════════════════════════════
+app.post('/api/vault/settle-usdc', async (req, res) => {
+  try {
+    const { toAddress, usdcAmount, groupName } = req.body;
+    const admin = serverState.adminWallet;
+    if (!admin) return res.status(400).json({ error: 'Vault wallet no inicializada' });
+    if (!serverState.usdcMint) return res.status(400).json({ error: 'USDC mint no configurado' });
+    if (!toAddress || !Number.isFinite(Number(usdcAmount)) || Number(usdcAmount) <= 0) {
+      return res.status(400).json({ error: 'Parámetros inválidos' });
+    }
+
+    let toPubkey;
+    try { toPubkey = new PublicKey(toAddress); } catch (_) {
+      return res.status(400).json({ error: 'Dirección Solana inválida' });
+    }
+
+    const amount = Math.round(Number(usdcAmount) * 1_000_000);
+
+    const vaultAta = await getOrCreateAssociatedTokenAccount(
+      connection, admin, serverState.usdcMint, admin.publicKey
+    );
+
+    const vaultBal = await connection.getTokenAccountBalance(vaultAta.address);
+    if ((vaultBal.value.uiAmount || 0) < Number(usdcAmount)) {
+      return res.status(400).json({
+        error: 'Fondos USDC insuficientes para liquidar',
+        vaultUSDC: vaultBal.value.uiAmount || 0,
+        requested: Number(usdcAmount),
+      });
+    }
+
+    const toAta = await getOrCreateAssociatedTokenAccount(
+      connection, admin, serverState.usdcMint, toPubkey
+    );
+
+    const label = groupName ? `Liquidación de ${groupName}` : 'Liquidación de bote';
+    logTx('info', `${label}: ${usdcAmount} USDC → ${toAddress.slice(0, 8)}...`);
+
+    const sig = await splTransfer(
+      connection, admin, vaultAta.address, toAta.address, admin, amount
+    );
+
+    logTx('tx', `💸 ${label}: ${usdcAmount} USDC → ${toAddress.slice(0, 8)}...`, sig);
+
+    const newBal = await connection.getTokenAccountBalance(vaultAta.address);
+    res.json({
+      success: true,
+      signature: sig,
+      explorer: `https://explorer.solana.com/tx/${sig}?cluster=devnet`,
+      refundedUSDC: Number(usdcAmount),
+      vaultBalance: newBal.value.uiAmount || 0,
+    });
+  } catch (err) {
+    logTx('err', `Error en liquidación USDC: ${err.message}`);
     res.status(500).json({ error: err.message });
   }
 });

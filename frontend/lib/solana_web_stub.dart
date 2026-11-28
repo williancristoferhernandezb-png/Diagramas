@@ -40,6 +40,15 @@ class SolanaWeb {
   static Future<Map<String, dynamic>> settleVault(String toAddress, double solAmount, {String groupName = ''}) async =>
       {'success': false, 'error': 'Solo disponible en navegador web'};
 
+  static Future<Map<String, dynamic>> sendUSDC(String toAddress, double usdcAmount, {String groupName = ''}) async =>
+      {'success': false, 'error': 'Solo disponible en navegador web'};
+
+  static Future<Map<String, dynamic>> requestRefundUSDC(String toAddress, double usdcAmount, {String reason = 'cancelación'}) async =>
+      {'success': false, 'error': 'Solo disponible en navegador web'};
+
+  static Future<Map<String, dynamic>> settleVaultUSDC(String toAddress, double usdcAmount, {String groupName = ''}) async =>
+      {'success': false, 'error': 'Solo disponible en navegador web'};
+
   static Future<Map<String, dynamic>> getVaultInfo() async => {'exists': false};
 
   static void openUrl(String url) {}
