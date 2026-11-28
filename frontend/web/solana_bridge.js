@@ -22,7 +22,14 @@
 
   function json(obj) { return JSON.stringify(obj); }
 
+  // La app Dart fija la URL al arrancar (--dart-define=API_BASE_URL).
+  let _backendBaseOverride = '';
+  window.solanaSetBackendBase = function(url) {
+    _backendBaseOverride = url || '';
+  };
+
   function backendBase() {
+    if (_backendBaseOverride) return _backendBaseOverride;
     const host = (typeof window !== 'undefined' && window.location && window.location.hostname)
       ? window.location.hostname
       : 'localhost';

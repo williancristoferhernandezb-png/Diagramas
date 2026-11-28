@@ -395,6 +395,7 @@ class AppStore extends ChangeNotifier {
   Future<void> initSolana() async {
     if (_solanaInitStarted || _disposed) return;
     _solanaInitStarted = true;
+    SolanaWeb.setBackendBase(api.baseUrl);
 
     SolanaWeb.registerEventListeners(
       onAccountChanged: (newPubkey) {

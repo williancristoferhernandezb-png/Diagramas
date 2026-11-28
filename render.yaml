@@ -1,0 +1,20 @@
+# Blueprint de Render: solo el backend. El frontend se despliega en Vercel (frontend/vercel.json).
+services:
+  - type: web
+    name: splityield-backend
+    runtime: node
+    plan: free
+    rootDir: backend/solana-vault
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Los valores con sync: false se cargan a mano en el panel; nunca van al repo.
+      - key: ADMIN_WALLET_SECRET
+        sync: false
+      - key: USDC_MINT
+        sync: false
+      - key: SOLANA_RPC_URL
+        sync: false

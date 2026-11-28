@@ -5,6 +5,8 @@ class SolanaWeb {
 
   static const String vaultAddress = 'EPC7ubtrFKsYAKrtcooeq73gN9U3tJgDMskfvHkZmBqP';
 
+  static void setBackendBase(String url) {}
+
   static Map<String, dynamic> detect() => {'found': false, 'name': null, 'wallets': <String>[]};
 
   static Future<Map<String, dynamic>> connect([String preferred = '']) async =>
