@@ -99,4 +99,47 @@ class ApiClient {
     if (err is Map && err['message'] is String) return err['message'] as String;
     return fallback;
   }
+
+  // ── Métodos de vault (operaciones que NO requieren firma del usuario) ──
+
+  /// Solicita reembolso en SOL al backend (el backend firma la TX).
+  Future<Map<String, dynamic>> vaultRefundSOL(String toAddress, double solAmount, {String? reason}) =>
+      postJson('/api/vault/refund', {
+        'toAddress': toAddress,
+        'solAmount': solAmount,
+        if (reason != null) 'reason': reason,
+      }, const Duration(seconds: 30));
+
+  /// Solicita reembolso en USDC al backend.
+  Future<Map<String, dynamic>> vaultRefundUSDC(String toAddress, double usdcAmount, {String? reason}) =>
+      postJson('/api/vault/refund-usdc', {
+        'toAddress': toAddress,
+        'usdcAmount': usdcAmount,
+        if (reason != null) 'reason': reason,
+      }, const Duration(seconds: 30));
+
+  /// Liquidación final en SOL.
+  Future<Map<String, dynamic>> vaultSettleSOL(String toAddress, double solAmount, {String? groupName}) =>
+      postJson('/api/vault/settle', {
+        'toAddress': toAddress,
+        'solAmount': solAmount,
+        if (groupName != null) 'groupName': groupName,
+      }, const Duration(seconds: 30));
+
+  /// Liquidación final en USDC.
+  Future<Map<String, dynamic>> vaultSettleUSDC(String toAddress, double usdcAmount, {String? groupName}) =>
+      postJson('/api/vault/settle-usdc', {
+        'toAddress': toAddress,
+        'usdcAmount': usdcAmount,
+        if (groupName != null) 'groupName': groupName,
+      }, const Duration(seconds: 30));
+
+  /// Información general del vault (SOL).
+  Future<Map<String, dynamic>> vaultInfo() => getJson('/api/vault/info');
+
+  /// Información del vault USDC.
+  Future<Map<String, dynamic>> vaultUsdcInfo() => getJson('/api/vault/usdc-info');
+
+  /// Balance de un bote específico.
+  Future<Map<String, dynamic>> boteBalance(int boteId) => getJson('/api/bote/$boteId/balance');
 }

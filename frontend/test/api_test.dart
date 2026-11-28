@@ -75,4 +75,84 @@ void main() {
       throwsA(isA<ApiException>().having((e) => e.kind, 'kind', ApiErrorKind.invalid)),
     );
   });
+
+  // ── Tests para métodos de vault ──
+
+  test('vaultRefundUSDC envía POST correcto y devuelve la respuesta', () async {
+    final api = _client((req) async {
+      expect(req.method, 'POST');
+      expect(req.url.path, '/api/vault/refund-usdc');
+      final body = jsonDecode(req.body) as Map;
+      expect(body['toAddress'], 'ABC123');
+      expect(body['usdcAmount'], 50.0);
+      expect(body['reason'], 'Cancelación de Viaje');
+      return http.Response(jsonEncode({'success': true, 'signature': 'txSig123'}), 200);
+    });
+    final res = await api.vaultRefundUSDC('ABC123', 50.0, reason: 'Cancelación de Viaje');
+    expect(res['success'], true);
+    expect(res['signature'], 'txSig123');
+  });
+
+  test('vaultRefundSOL envía POST a /api/vault/refund', () async {
+    final api = _client((req) async {
+      expect(req.url.path, '/api/vault/refund');
+      final body = jsonDecode(req.body) as Map;
+      expect(body['solAmount'], 0.25);
+      return http.Response(jsonEncode({'success': true, 'signature': 'solTx'}), 200);
+    });
+    final res = await api.vaultRefundSOL('XYZ', 0.25);
+    expect(res['success'], true);
+  });
+
+  test('vaultSettleUSDC envía POST a /api/vault/settle-usdc', () async {
+    final api = _client((req) async {
+      expect(req.url.path, '/api/vault/settle-usdc');
+      final body = jsonDecode(req.body) as Map;
+      expect(body['usdcAmount'], 100.0);
+      expect(body['groupName'], 'Viaje Tulum');
+      return http.Response(jsonEncode({'success': true, 'signature': 'settleUsdcTx'}), 200);
+    });
+    final res = await api.vaultSettleUSDC('DEST', 100.0, groupName: 'Viaje Tulum');
+    expect(res['success'], true);
+  });
+
+  test('vaultSettleSOL envía POST a /api/vault/settle', () async {
+    final api = _client((req) async {
+      expect(req.url.path, '/api/vault/settle');
+      final body = jsonDecode(req.body) as Map;
+      expect(body['solAmount'], 0.5);
+      return http.Response(jsonEncode({'success': true, 'signature': 'settleSolTx'}), 200);
+    });
+    final res = await api.vaultSettleSOL('DEST', 0.5);
+    expect(res['success'], true);
+  });
+
+  test('boteBalance lee GET /api/bote/:id/balance', () async {
+    final api = _client((req) async {
+      expect(req.method, 'GET');
+      expect(req.url.path, '/api/bote/3/balance');
+      return http.Response(jsonEncode({'currency': 'USDC', 'usdcBalance': 42.5}), 200);
+    });
+    final res = await api.boteBalance(3);
+    expect(res['usdcBalance'], 42.5);
+  });
+
+  test('boteBalance para SOL devuelve solBalance', () async {
+    final api = _client((req) async {
+      return http.Response(jsonEncode({'currency': 'SOL', 'solBalance': 1.5, 'usdcBalance': null}), 200);
+    });
+    final res = await api.boteBalance(1);
+    expect(res['solBalance'], 1.5);
+    expect(res['currency'], 'SOL');
+  });
+
+  test('vaultRefundUSDC con error 500 lanza ApiException.server', () async {
+    final api = _client((_) async => http.Response(jsonEncode({'error': 'Fondos USDC insuficientes'}), 400));
+    await expectLater(
+      api.vaultRefundUSDC('ADDR', 999.0),
+      throwsA(isA<ApiException>()
+          .having((e) => e.kind, 'kind', ApiErrorKind.server)
+          .having((e) => e.message, 'msg', 'Fondos USDC insuficientes')),
+    );
+  });
 }

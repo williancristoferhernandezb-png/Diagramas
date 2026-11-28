@@ -336,7 +336,7 @@ class AppStore extends ChangeNotifier {
     g.syncError = null;
     notifyListeners();
     try {
-      final res = await api.postJson('/api/bote/crear', {'nombre': g.name, 'depositoUsdc': g.quota, 'multaPct': (g.penalty * 100).round()});
+      final res = await api.postJson('/api/bote/crear', {'nombre': g.name, 'depositoUsdc': g.quota, 'multaPct': (g.penalty * 100).round(), 'currency': g.currency});
       g.boteId = (res['boteId'] as num).toInt();
       g.syncState = SyncState.synced;
       backendStatus = BackendStatus.online;
@@ -357,7 +357,8 @@ class AppStore extends ChangeNotifier {
     return m;
   }
 
-  /// Lee el saldo USDC real del bote. Si el servidor reinició y perdió el bote, lo marca para re-sincronizar.
+  /// Lee el saldo real del bote (SOL o USDC según moneda del grupo).
+  /// Si el servidor reinició y perdió el bote, lo marca para re-sincronizar.
   Future<void> refreshGroupVault(Group g) async {
     final id = g.boteId;
     if (_disposed || id == null || g.vaultLoading) return;
@@ -365,8 +366,13 @@ class AppStore extends ChangeNotifier {
     g.vaultError = null;
     notifyListeners();
     try {
-      final res = await api.getJson('/api/bote/$id/balance');
-      g.onchainVault = (res['usdcBalance'] as num?)?.toDouble() ?? 0;
+      final res = await api.boteBalance(id);
+      // Leer el campo de balance correcto según la moneda del grupo
+      if (g.currency == 'SOL') {
+        g.onchainVault = (res['solBalance'] as num?)?.toDouble() ?? 0;
+      } else {
+        g.onchainVault = (res['usdcBalance'] as num?)?.toDouble() ?? 0;
+      }
     } on ApiException catch (e) {
       if (e.isNotFound) {
         g.boteId = null;
@@ -872,16 +878,29 @@ class AppStore extends ChangeNotifier {
   Future<void> _disburseExpenseOnChain(Group g, Expense e) async {
     if (wallet.isEmpty) return;
 
-    if (g.currency == 'USDC') {
-      // Reembolso directo en USDC (1:1 con el monto en dólares)
-      final res = await SolanaWeb.requestRefundUSDC(wallet, e.amount, reason: 'Gasto: ${e.desc} (${g.name})');
+    try {
+      Map<String, dynamic> res;
+      String amountLabel;
+
+      if (g.currency == 'USDC') {
+        // Reembolso directo en USDC via ApiClient (1:1 con el monto en dólares)
+        res = await api.vaultRefundUSDC(wallet, e.amount, reason: 'Gasto: ${e.desc} (${g.name})');
+        amountLabel = '${e.amount.toStringAsFixed(2)} USDC';
+      } else {
+        // Reembolso en SOL via ApiClient (conversión demo: USDC × 0.005)
+        final solAmount = e.amount * 0.005;
+        if (solAmount <= 0) return;
+        res = await api.vaultRefundSOL(wallet, solAmount, reason: 'Gasto: ${e.desc} (${g.name})');
+        amountLabel = '${solAmount.toStringAsFixed(4)} SOL';
+      }
+
       if (_disposed || !walletConnected || !loggedIn) return;
       if (res['success'] == true) {
         final sig = res['signature'] as String?;
         e.txSignature = sig;
         log(
           g,
-          'Reembolso on-chain: ${e.amount.toStringAsFixed(2)} USDC por ${e.desc} · TX: ${_shortTx(sig)}',
+          'Reembolso on-chain: $amountLabel por ${e.desc} · TX: ${_shortTx(sig)}',
           Icons.bolt,
           type: ActivityType.expense,
           txSignature: sig,
@@ -896,32 +915,15 @@ class AppStore extends ChangeNotifier {
         );
         notifyListeners();
       }
-    } else {
-      // Reembolso en SOL (conversión demo: USDC × 0.005)
-      final solAmount = e.amount * 0.005;
-      if (solAmount <= 0) return;
-      final res = await SolanaWeb.requestRefund(wallet, solAmount, reason: 'Gasto: ${e.desc} (${g.name})');
-      if (_disposed || !walletConnected || !loggedIn) return;
-      if (res['success'] == true) {
-        final sig = res['signature'] as String?;
-        e.txSignature = sig;
-        log(
-          g,
-          'Reembolso on-chain: ${solAmount.toStringAsFixed(4)} SOL por ${e.desc} · TX: ${_shortTx(sig)}',
-          Icons.bolt,
-          type: ActivityType.expense,
-          txSignature: sig,
-        );
-        await refreshWalletBalance();
-      } else {
-        log(
-          g,
-          'Reembolso en app (${e.desc}), sin TX on-chain: ${res['error'] ?? 'vault sin fondos'}',
-          Icons.warning_amber_rounded,
-          type: ActivityType.expense,
-        );
-        notifyListeners();
-      }
+    } on ApiException catch (err) {
+      if (_disposed) return;
+      log(
+        g,
+        'Reembolso en app (${e.desc}), sin TX on-chain: ${err.message}',
+        Icons.warning_amber_rounded,
+        type: ActivityType.expense,
+      );
+      notifyListeners();
     }
   }
 

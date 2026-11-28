@@ -457,11 +457,14 @@ app.post('/api/setup', async (req, res) => {
 // ═══════════════════════════════════════════
 app.post('/api/bote/crear', async (req, res) => {
   try {
-    const { nombre, depositoUsdc, multaPct } = req.body;
+    const { nombre, depositoUsdc, multaPct, currency } = req.body;
     const admin = serverState.adminWallet;
     if (!admin) return res.status(400).json({ error: 'Ejecuta /api/setup primero' });
 
-    logTx('info', `Creando bote: "${nombre}" · $${depositoUsdc} USDC · multa ${multaPct}%`);
+    // currency: 'SOL' o 'USDC' (por defecto USDC)
+    const cur = (currency || 'USDC').toUpperCase();
+
+    logTx('info', `Creando bote: "${nombre}" · $${depositoUsdc} ${cur} · multa ${multaPct}%`);
 
     // Crear una wallet para la "bóveda" del bote
     const boveda = Keypair.generate();
@@ -479,20 +482,28 @@ app.post('/api/bote/crear', async (req, res) => {
       [admin]
     );
 
-    // Crear cuenta de USDC para la bóveda
-    const bovedaTokenAccount = await getOrCreateAssociatedTokenAccount(
-      connection, admin, serverState.usdcMint, boveda.publicKey
-    );
-    logTx('tx', `Bóveda creada: ${boveda.publicKey.toBase58()}`, fundSig);
+    let bovedaTokenAccountAddr = null;
+    if (cur === 'USDC') {
+      // Solo crear cuenta USDC si la moneda del bote es USDC
+      if (!serverState.usdcMint) {
+        return res.status(400).json({ error: 'USDC mint no configurado. Ejecuta /api/setup/usdc primero.' });
+      }
+      const bovedaTokenAccount = await getOrCreateAssociatedTokenAccount(
+        connection, admin, serverState.usdcMint, boveda.publicKey
+      );
+      bovedaTokenAccountAddr = bovedaTokenAccount.address.toBase58();
+    }
+    logTx('tx', `Bóveda ${cur} creada: ${boveda.publicKey.toBase58()}`, fundSig);
 
     const bote = {
       id: serverState.botes.length + 1,
       nombre,
       depositoUsdc: Number(depositoUsdc),
       multaPct: Number(multaPct),
+      currency: cur,
       boveda: boveda,
       bovedaPublicKey: boveda.publicKey.toBase58(),
-      bovedaTokenAccount: bovedaTokenAccount.address.toBase58(),
+      bovedaTokenAccount: bovedaTokenAccountAddr,
       estado: 'Abierto',
       miembros: [],
       createdAt: new Date().toISOString(),
@@ -1099,12 +1110,32 @@ app.get('/api/bote/:id/balance', async (req, res) => {
     const bote = serverState.botes.find(b => b.id === Number(req.params.id));
     if (!bote) return res.status(404).json({ error: 'Bote no encontrado' });
 
-    const balance = await connection.getTokenAccountBalance(new PublicKey(bote.bovedaTokenAccount));
-    res.json({
-      boveda: bote.bovedaPublicKey,
-      usdcBalance: balance.value.uiAmount,
-      rawAmount: balance.value.amount,
-    });
+    const cur = bote.currency || 'USDC';
+    if (cur === 'SOL') {
+      // Bote en SOL nativo — leer balance SOL de la bóveda
+      const lamports = await connection.getBalance(new PublicKey(bote.bovedaPublicKey));
+      const solBal = lamports / LAMPORTS_PER_SOL;
+      res.json({
+        boveda: bote.bovedaPublicKey,
+        currency: 'SOL',
+        solBalance: solBal,
+        usdcBalance: null,
+        rawAmount: lamports.toString(),
+      });
+    } else {
+      // Bote en USDC — leer balance del token account
+      if (!bote.bovedaTokenAccount) {
+        return res.status(400).json({ error: 'Este bote no tiene cuenta USDC.' });
+      }
+      const balance = await connection.getTokenAccountBalance(new PublicKey(bote.bovedaTokenAccount));
+      res.json({
+        boveda: bote.bovedaPublicKey,
+        currency: 'USDC',
+        solBalance: null,
+        usdcBalance: balance.value.uiAmount,
+        rawAmount: balance.value.amount,
+      });
+    }
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

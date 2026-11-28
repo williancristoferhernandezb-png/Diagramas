@@ -1323,14 +1323,14 @@ void _confirmCancel(BuildContext context, Group g, String uid) {
                   ? null
                   : () async {
                       if (s.walletConnected && self) {
-                        // ── Cancelación con transacción REAL ──
+                        // ── Cancelación con transacción REAL via ApiClient ──
                         set(() => processing = true);
                         try {
                           Map<String, dynamic> result;
                           if (isUSDC) {
-                            result = await SolanaWeb.requestRefundUSDC(s.wallet, refundAmount, reason: 'Cancelación de ${g.name}');
+                            result = await s.api.vaultRefundUSDC(s.wallet, refundAmount, reason: 'Cancelación de ${g.name}');
                           } else {
-                            result = await SolanaWeb.requestRefund(s.wallet, solRefund, reason: 'Cancelación de ${g.name}');
+                            result = await s.api.vaultRefundSOL(s.wallet, solRefund, reason: 'Cancelación de ${g.name}');
                           }
                           if (result['success'] == true) {
                             final txSig = result['signature'] as String?;
@@ -2674,13 +2674,13 @@ class _CloseTabState extends State<CloseTab> {
                                 if (context.mounted) {
                                   snack(context, '⏳ Liquidando ${payoutUsdc.toStringAsFixed(2)} USDC desde el vault...');
                                 }
-                                res = await SolanaWeb.settleVaultUSDC(s.wallet, payoutUsdc, groupName: g.name);
+                                res = await s.api.vaultSettleUSDC(s.wallet, payoutUsdc, groupName: g.name);
                               } else {
                                 final solPayout = payoutUsdc * 0.005;
                                 if (context.mounted) {
                                   snack(context, '⏳ Liquidando ${solPayout.toStringAsFixed(4)} SOL desde el vault...');
                                 }
-                                res = await SolanaWeb.settleVault(s.wallet, solPayout, groupName: g.name);
+                                res = await s.api.vaultSettleSOL(s.wallet, solPayout, groupName: g.name);
                               }
                               if (res['success'] == true) {
                                 final txSig = res['signature'] as String?;

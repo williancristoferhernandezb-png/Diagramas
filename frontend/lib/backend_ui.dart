@@ -215,6 +215,7 @@ class OnchainVaultCard extends StatelessWidget {
     }
 
     final onchain = g.onchainVault ?? 0;
+    final currLabel = g.currency == 'SOL' ? 'SOL' : 'USDC';
     return _Row(
       child: Row(
         children: [
@@ -222,15 +223,18 @@ class OnchainVaultCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
+                Row(
                   children: [
-                    SolanaMark(size: 11),
-                    SizedBox(width: 6),
-                    Text('Saldo on-chain', style: TextStyle(color: textSecondary, fontSize: 12.5)),
+                    const SolanaMark(size: 11),
+                    const SizedBox(width: 6),
+                    Text('Saldo on-chain · $currLabel', style: const TextStyle(color: textSecondary, fontSize: 12.5)),
                   ],
                 ),
                 const SizedBox(height: 2),
-                Text(usd(onchain), style: tabularStyle.copyWith(fontSize: 20, fontWeight: FontWeight.w800)),
+                Text(
+                  g.currency == 'SOL' ? '${onchain.toStringAsFixed(4)} SOL' : usd(onchain),
+                  style: tabularStyle.copyWith(fontSize: 20, fontWeight: FontWeight.w800),
+                ),
               ],
             ),
           ),
