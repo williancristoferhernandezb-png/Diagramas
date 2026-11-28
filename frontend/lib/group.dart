@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,8 +9,18 @@ import 'solana_web.dart';
 import 'store.dart';
 import 'theme.dart';
 
+/// Genera el link de invitación usando el dominio actual en web,
+/// o el dominio por defecto en otras plataformas.
+String _inviteLink(String code) {
+  if (kIsWeb) {
+    final base = Uri.base;
+    return '${base.scheme}://${base.host}${base.hasPort ? ':${base.port}' : ''}/b/$code';
+  }
+  return 'https://splityield.app/b/$code';
+}
+
 void showInvite(BuildContext context, Group g) {
-  final link = 'https://splityield.app/b/${g.code}';
+  final link = _inviteLink(g.code);
   showAdaptiveModal(
     context,
     builder: (c) => Column(

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'api.dart';
@@ -303,6 +304,9 @@ class AppStore extends ChangeNotifier {
   final List<Activity> feed = [];
   Timer? _ticker;
 
+  /// Código de invitación pendiente (leído del deep link /b/CODE en la URL).
+  String? pendingInviteCode;
+
   // ── Backend (vault) ──
   final ApiClient api = ApiClient();
   BackendStatus backendStatus = BackendStatus.unknown;
@@ -312,6 +316,14 @@ class AppStore extends ChangeNotifier {
   /// Consulta /api/status. Siempre termina (timeout corto) y libera la pantalla de arranque.
   Future<void> checkBackend() async {
     if (_disposed) return;
+
+    // Leer deep link /b/CODE de la URL (solo en web)
+    if (kIsWeb && pendingInviteCode == null) {
+      final path = Uri.base.path.toUpperCase();
+      if (path.contains('/B/')) {
+        pendingInviteCode = _extractCode(path);
+      }
+    }
     // Solo el primer chequeo bloquea con la pantalla de arranque; los reintentos usan el banner.
     if (backendStatus == BackendStatus.unknown) bootDone = false;
     backendStatus = BackendStatus.checking;

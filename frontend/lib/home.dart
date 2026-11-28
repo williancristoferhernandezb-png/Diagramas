@@ -15,12 +15,27 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
+  bool _deepLinkHandled = false;
 
   void _openCreate() => Navigator.push(context, MaterialPageRoute(builder: (_) => const CreateGroupScreen()));
 
   @override
   Widget build(BuildContext context) {
     final s = Store.of(context);
+
+    // Manejar deep link /b/CODE una sola vez al cargar
+    if (!_deepLinkHandled && s.pendingInviteCode != null) {
+      _deepLinkHandled = true;
+      final code = s.pendingInviteCode!;
+      s.pendingInviteCode = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final g = s.joinByCode(code);
+        if (g != null) {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => GroupScreen(g)));
+        }
+      });
+    }
+
     final width = MediaQuery.sizeOf(context).width;
     final desktop = width >= 840;
     final wideRail = width >= 1200;

@@ -3,5 +3,9 @@
   "framework": null,
   "installCommand": "bash vercel-build.sh install",
   "buildCommand": "bash vercel-build.sh build",
-  "outputDirectory": "build/web"
+  "outputDirectory": "build/web",
+  "rewrites": [
+    { "source": "/b/:code", "destination": "/index.html" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
 }
