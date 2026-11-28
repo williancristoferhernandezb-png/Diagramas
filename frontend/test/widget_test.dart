@@ -8,7 +8,7 @@ void main() {
   test('reparto: multas y rendimiento van a los asistentes', () {
     final s = AppStore()
       ..login('Correo')
-      ..finishProfile('Ana', '🦊');
+      ..finishProfile('Ana');
     final g = s.groups.first; // Tulum: 4 pagaron (incluido yo), 1 invitado, cuota 100, multa 50%
     g.yieldEarned = 10;
     final b0 = s.balance;
@@ -40,6 +40,20 @@ void main() {
     // Join inválido rechazado
     expect(s.joinByCode('ABC'), isNull);
     expect(s.joinByCode('SOF 26'), isNull);
+    // Crear grupo con payNow fondea de inmediato
+    final balBefore = s.balance;
+    final created = s.createGroup(
+      name: 'Cena',
+      kind: 'cena',
+      quota: 50,
+      penalty: 0.5,
+      protocol: 'Kamino',
+      date: DateTime.now().add(const Duration(days: 10)),
+      invite: const ['Ana'],
+      payNow: true,
+    );
+    expect(created.vault, 50);
+    expect(s.balance, balBefore - 50);
     // Logout limpia todo
     s.logout();
     expect(s.loggedIn, isFalse);
@@ -72,7 +86,7 @@ void main() {
     addTearDown(t.view.reset);
     final store = AppStore();
     await t.pumpWidget(SplitYieldApp(store: store));
-    await t.tap(find.text('Demo →'));
+    await t.tap(find.text('Demo'));
     await t.pumpAndSettle();
     expect(find.text('Patrimonio total'), findsOneWidget);
     expect(find.text('Viaje a Tulum'), findsOneWidget);

@@ -100,7 +100,7 @@ class _OnboardingState extends State<Onboarding> {
   Widget _topBar(AppStore s) => Row(
     children: [
       const Expanded(
-        child: GradText('◎ SplitYield', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
+        child: GradText('SplitYield', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
       ),
       const SizedBox(width: 8),
       FilledButton.tonalIcon(
@@ -127,7 +127,7 @@ class _OnboardingState extends State<Onboarding> {
         if (!compact) ...[
           Row(
             children: [
-              const GradText('◎ SplitYield', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+              const GradText('SplitYield', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
               const SizedBox(width: 10),
               const Pill('Solana · USDC', yieldMint),
             ],
@@ -210,7 +210,7 @@ class _OnboardingState extends State<Onboarding> {
             child: TextButton.icon(
               onPressed: s.enterDemo,
               icon: const Icon(Icons.bolt_rounded, color: yieldMint),
-              label: const Text('Entrar al demo con datos precargados →', style: TextStyle(color: yieldMint)),
+              label: const Text('Entrar al demo con datos precargados', style: TextStyle(color: accentPrimary)),
             ),
           ),
         ],
@@ -266,7 +266,7 @@ class _OnboardingState extends State<Onboarding> {
             const SizedBox(width: 8),
             TextButton(
               onPressed: s.enterDemo,
-              child: const Text('Demo →', style: TextStyle(color: yieldMint)),
+              child: const Text('Demo', style: TextStyle(color: accentPrimary)),
             ),
           ],
         ),
@@ -364,11 +364,7 @@ class _SlideGraphic extends StatelessWidget {
       return Container(
         width: 240,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          gradient: heroCardGradient,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: accentPrimary.withValues(alpha: 0.35)),
-        ),
+        decoration: BoxDecoration(gradient: heroCardGradient, borderRadius: BorderRadius.circular(14)),
         child: const Row(
           children: [
             Icon(Icons.trending_up_rounded, color: yieldMint, size: 28),
@@ -396,11 +392,7 @@ class _SlideGraphic extends StatelessWidget {
     return Container(
       width: 240,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: surface2,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: statusWarn.withValues(alpha: 0.35)),
-      ),
+      decoration: BoxDecoration(color: surface2, borderRadius: BorderRadius.circular(14)),
       child: const Row(
         children: [
           Icon(Icons.shield_outlined, color: statusWarn, size: 28),
@@ -608,7 +600,7 @@ class _EmailLoginState extends State<EmailLogin> {
                                 _otp.text = '482910';
                                 _next();
                               },
-                              child: const Text('Usar código demo (482910)', style: TextStyle(color: yieldMint)),
+                              child: const Text('Usar código demo', style: TextStyle(color: accentPrimary)),
                             ),
                             const Spacer(),
                             TextButton(
@@ -624,7 +616,7 @@ class _EmailLoginState extends State<EmailLogin> {
                         child: FilledButton(
                           onPressed: _busy ? null : _next,
                           child: _busy
-                              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
+                              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                               : Text(_sent ? 'Verificar código' : 'Enviar código'),
                         ),
                       ),
@@ -700,15 +692,19 @@ class _OtpBoxesState extends State<_OtpBoxes> {
               );
             },
           ),
-          Opacity(
-            opacity: 0.01,
-            child: TextField(
-              controller: widget.controller,
-              focusNode: _focus,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-              onChanged: widget.onChanged,
+          Positioned.fill(
+            child: Opacity(
+              opacity: 0.001,
+              child: TextField(
+                controller: widget.controller,
+                focusNode: _focus,
+                autofocus: true,
+                expands: true,
+                maxLines: null,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+                onChanged: widget.onChanged,
+              ),
             ),
           ),
         ],
@@ -728,7 +724,6 @@ class WalletSetup extends StatefulWidget {
 class _WalletSetupState extends State<WalletSetup> {
   int _step = 0;
   late final TextEditingController _name;
-  String _emoji = '🦊';
 
   @override
   void initState() {
@@ -791,19 +786,30 @@ class _WalletSetupState extends State<WalletSetup> {
                       children: [
                         Expanded(
                           child: Text(
-                            done ? 'Tu cuenta está lista ✨' : 'Preparando tu cuenta…',
+                            done ? 'Tu cuenta está lista' : 'Preparando tu cuenta…',
                             style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.4),
                           ),
                         ),
                         if (!done)
                           TextButton(
                             onPressed: () => setState(() => _step = steps.length),
-                            child: const Text('Saltar →', style: TextStyle(color: yieldMint)),
+                            child: const Text('Saltar', style: TextStyle(color: accentPrimary)),
                           ),
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Text('Acceso activado con ${s.authMethod}', style: const TextStyle(color: textSecondary, fontSize: 13)),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text('Acceso activado con ${s.authMethod}', style: const TextStyle(color: textSecondary, fontSize: 13)),
+                        ),
+                        TextButton(
+                          style: TextButton.styleFrom(minimumSize: const Size(0, 30), padding: const EdgeInsets.symmetric(horizontal: 8)),
+                          onPressed: s.logout,
+                          child: const Text('Cambiar método', style: TextStyle(color: textMuted, fontSize: 12)),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 18),
                     for (var i = 0; i < steps.length; i++)
                       Padding(
@@ -880,17 +886,9 @@ class _WalletSetupState extends State<WalletSetup> {
                                   ),
                                 ),
                                 const SizedBox(height: 18),
-                                const Text('¿Cómo te verán tus amigos?', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                                const SizedBox(height: 18),
+                                const Text('¿Cómo te llamas?', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
                                 const SizedBox(height: 10),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: [
-                                    for (final e in ['🦊', '😎', '🐼', '🦁', '🐸', '🦄', '🤠', '🧙'])
-                                      HoverEmojiTile(emoji: e, selected: _emoji == e, size: 44, onTap: () => setState(() => _emoji = e)),
-                                  ],
-                                ),
-                                const SizedBox(height: 14),
                                 TextField(
                                   controller: _name,
                                   textInputAction: TextInputAction.done,
@@ -898,12 +896,12 @@ class _WalletSetupState extends State<WalletSetup> {
                                     hintText: 'Tu nombre o apodo (ej. Alex)',
                                     prefixIcon: Icon(Icons.person_outline_rounded),
                                   ),
-                                  onSubmitted: (_) => s.finishProfile(_name.text, _emoji),
+                                  onSubmitted: (_) => s.finishProfile(_name.text),
                                 ),
                                 const SizedBox(height: 18),
                                 SizedBox(
                                   width: double.infinity,
-                                  child: FilledButton(onPressed: () => s.finishProfile(_name.text, _emoji), child: const Text('Empezar')),
+                                  child: FilledButton(onPressed: () => s.finishProfile(_name.text), child: const Text('Empezar')),
                                 ),
                               ],
                             ),

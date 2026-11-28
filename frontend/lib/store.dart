@@ -10,9 +10,9 @@ enum MStatus { invited, paid, flaked, attended }
 enum ActivityType { deposit, yield, vote, expense, penalty, settlement, info }
 
 class Member {
-  final String id, name, emoji;
+  final String id, name;
   MStatus status;
-  Member(this.id, this.name, this.emoji, [this.status = MStatus.invited]);
+  Member(this.id, this.name, [this.status = MStatus.invited]);
 }
 
 class PollOption {
@@ -100,7 +100,7 @@ class Settlement {
 
 class Group {
   final String id, code;
-  String name, emoji;
+  String name, kind; // kind: clave de groupKinds (viaje, cena, cumple…)
   double quota, penalty, apy; // penalty 0..1, apy 0..1
   String protocol;
   DateTime date;
@@ -114,7 +114,7 @@ class Group {
     required this.id,
     required this.code,
     required this.name,
-    required this.emoji,
+    required this.kind,
     required this.quota,
     required this.penalty,
     required this.apy,
@@ -256,7 +256,7 @@ class AppStore extends ChangeNotifier {
   // sesión
   bool loggedIn = false, onboarded = false;
   String authMethod = '';
-  String email = '', name = '', emoji = '😎';
+  String email = '', name = '';
   String wallet = '';
   double balance = 0;
   bool notifDeposits = true, notifVotes = true, faceIdPay = true;
@@ -266,10 +266,10 @@ class AppStore extends ChangeNotifier {
   final List<Activity> feed = [];
   Timer? _ticker;
 
-  static const contacts = [('Ana', '🦊'), ('Luis', '🐻'), ('Sofi', '🌸'), ('Marco', '🐙'), ('Vale', '🦄'), ('Diego', '🐯'), ('Caro', '🐝')];
+  static const contacts = ['Ana López', 'Luis Pérez', 'Sofía Ruiz', 'Marco Díaz', 'Valeria Gil', 'Diego Mora', 'Carolina Paz'];
 
   void log(Group g, String t, IconData i, {ActivityType type = ActivityType.info}) {
-    feed.insert(0, Activity('${g.emoji} ${g.name}', t, i, groupId: g.id, type: type));
+    feed.insert(0, Activity(g.name, t, i, groupId: g.id, type: type));
   }
 
   // ---------- auth ----------
@@ -281,10 +281,9 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void finishProfile(String n, String e) {
+  void finishProfile(String n) {
     final fallback = email.contains('@') && !email.startsWith('alex@') ? email.split('@').first : 'Alex';
     name = n.trim().isEmpty ? fallback : n.trim();
-    emoji = e;
     balance = 250;
     onboarded = true;
     _seed();
@@ -295,17 +294,16 @@ class AppStore extends ChangeNotifier {
   /// Acceso directo en 1 clic para evaluar la demo sin registro previo.
   void enterDemo() {
     login('Demo rápida', mail: 'alex@splityield.app');
-    finishProfile('Alex', '🦊');
+    finishProfile('Alex Rivera');
   }
 
-  void updateProfile(String n, String e) {
+  void updateProfile(String n) {
     if (n.trim().isNotEmpty) name = n.trim();
-    emoji = e;
     for (final g in groups) {
       final idx = g.members.indexWhere((m) => m.id == me);
       if (idx != -1) {
         final prev = g.members[idx].status;
-        g.members[idx] = Member(me, name, emoji, prev);
+        g.members[idx] = Member(me, name, prev);
       }
     }
     notifyListeners();
@@ -322,7 +320,6 @@ class AppStore extends ChangeNotifier {
     authMethod = '';
     email = '';
     name = '';
-    emoji = '😎';
     wallet = '';
     balance = 0;
     _seq = 0;
@@ -376,28 +373,38 @@ class AppStore extends ChangeNotifier {
 
   Group createGroup({
     required String name,
-    required String emoji,
+    required String kind,
     required double quota,
     required double penalty,
     required String protocol,
     required DateTime date,
-    required List<(String, String)> invite,
+    required List<String> invite,
+    bool payNow = false,
   }) {
+    final canPay = payNow && balance >= quota;
+    if (canPay) balance -= quota;
     final g = Group(
       id: _id(),
       code: _code(),
       name: name,
-      emoji: emoji,
+      kind: kind,
       quota: quota,
       penalty: penalty,
       apy: protocol == 'Kamino' ? .078 : .065,
       protocol: protocol,
       date: date,
-      members: [Member(me, this.name, this.emoji), for (final c in invite) Member(_id(), c.$1, c.$2)],
+      members: [Member(me, this.name, canPay ? MStatus.paid : MStatus.invited), for (final c in invite) Member(_id(), c)],
     );
     g.polls.add(Poll(_id(), '¿Qué fecha les cuadra mejor?', ['Viernes', 'Sábado', 'Domingo']));
     groups.insert(0, g);
-    log(g, 'Creaste el bote e invitaste a ${invite.length} amigos', Icons.group_add, type: ActivityType.info);
+    log(
+      g,
+      canPay
+          ? 'Creaste el bote, aportaste ${usd(quota)} e invitaste a ${invite.length} amigos'
+          : 'Creaste el bote e invitaste a ${invite.length} amigos',
+      Icons.group_add,
+      type: canPay ? ActivityType.deposit : ActivityType.info,
+    );
     notifyListeners();
     return g;
   }
@@ -411,13 +418,13 @@ class AppStore extends ChangeNotifier {
       id: 'preview_$c',
       code: c,
       name: c == 'SOFI26' ? 'Cumple de Sofi' : 'Escapada $c',
-      emoji: c == 'SOFI26' ? '🎂' : '🌴',
+      kind: c == 'SOFI26' ? 'cumple' : 'escapada',
       quota: 40,
       penalty: .5,
       apy: .065,
       protocol: 'Lulo',
       date: DateTime.now().add(const Duration(days: 9)),
-      members: [Member('p1', 'Sofi', '🌸', MStatus.paid), Member('p2', 'Vale', '🦄', MStatus.paid), Member(me, name, emoji)],
+      members: [Member('p1', 'Sofía Ruiz', MStatus.paid), Member('p2', 'Valeria Gil', MStatus.paid), Member(me, name)],
     );
   }
 
@@ -436,15 +443,15 @@ class AppStore extends ChangeNotifier {
       id: _id(),
       code: c,
       name: c == 'SOFI26' ? 'Cumple de Sofi' : 'Escapada $c',
-      emoji: c == 'SOFI26' ? '🎂' : '🌴',
+      kind: c == 'SOFI26' ? 'cumple' : 'escapada',
       quota: 40,
       penalty: .5,
       apy: .065,
       protocol: 'Lulo',
       date: DateTime.now().add(const Duration(days: 9)),
-      members: [Member(_id(), 'Sofi', '🌸', MStatus.paid), Member(_id(), 'Vale', '🦄', MStatus.paid), Member(me, name, emoji)],
+      members: [Member(_id(), 'Sofía Ruiz', MStatus.paid), Member(_id(), 'Valeria Gil', MStatus.paid), Member(me, name)],
     );
-    final p = Poll(_id(), '¿Dónde celebramos?', ['Karaoke 🎤', 'Rooftop 🍸', 'Asado en casa 🔥'], authorId: g.members[0].id);
+    final p = Poll(_id(), '¿Dónde celebramos?', ['Karaoke', 'Rooftop', 'Asado en casa'], authorId: g.members[0].id);
     p.options[1].voters.addAll([g.members[0].id, g.members[1].id]);
     g.polls.add(p);
     groups.insert(0, g);
@@ -474,10 +481,10 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void inviteMore(Group g, List<(String, String)> people) {
+  void inviteMore(Group g, List<String> people) {
     if (g.settled != null || people.isEmpty) return;
-    g.members.addAll([for (final c in people) Member(_id(), c.$1, c.$2)]);
-    log(g, 'Invitaste a ${people.map((e) => e.$1).join(', ')}', Icons.person_add, type: ActivityType.info);
+    g.members.addAll([for (final c in people) Member(_id(), c)]);
+    log(g, 'Invitaste a ${people.join(', ')}', Icons.person_add, type: ActivityType.info);
     notifyListeners();
   }
 
@@ -676,31 +683,27 @@ class AppStore extends ChangeNotifier {
       id: _id(),
       code: 'TULUM7',
       name: 'Viaje a Tulum',
-      emoji: '🌴',
+      kind: 'viaje',
       quota: 100,
       penalty: .5,
       apy: .065,
       protocol: 'Lulo',
       date: DateTime.now().add(const Duration(days: 24)),
       members: [
-        Member(me, name, emoji, MStatus.paid),
-        Member(_id(), 'Ana', '🦊', MStatus.paid),
-        Member(_id(), 'Luis', '🐻', MStatus.paid),
-        Member(_id(), 'Sofi', '🌸'),
-        Member(_id(), 'Marco', '🐙', MStatus.paid),
+        Member(me, name, MStatus.paid),
+        Member(_id(), 'Ana López', MStatus.paid),
+        Member(_id(), 'Luis Pérez', MStatus.paid),
+        Member(_id(), 'Sofía Ruiz'),
+        Member(_id(), 'Marco Díaz', MStatus.paid),
       ],
     );
     balance -= 100;
     g.yieldEarned = 1.84;
-    final p = Poll(_id(), '¿Qué hotel reservamos?', [
-      'Selina 🏝️',
-      'Airbnb cerca del cenote 🏡',
-      'Hostal centro 🎒',
-    ], authorId: g.members[1].id);
+    final p = Poll(_id(), '¿Qué hotel reservamos?', ['Selina', 'Airbnb cerca del cenote', 'Hostal centro'], authorId: g.members[1].id);
     p.options[1].voters.addAll([g.members[1].id, g.members[2].id]);
     p.options[0].voters.add(g.members[4].id);
     g.polls.add(p);
-    final done = Poll(_id(), '¿Destino?', ['Tulum 🌴', 'Cartagena 🏖️', 'Medellín ⛰️'], authorId: me);
+    final done = Poll(_id(), '¿Destino?', ['Tulum', 'Cartagena', 'Medellín'], authorId: me);
     done.options[0].voters.addAll([me, g.members[1].id, g.members[4].id]);
     done.options[1].voters.add(g.members[2].id);
     done.closed = true;
@@ -709,7 +712,7 @@ class AppStore extends ChangeNotifier {
     g.expenses.add(e);
     groups.add(g);
     log(g, 'Ana solicitó reembolso por la seña del hotel', Icons.receipt_long, type: ActivityType.expense);
-    log(g, 'Ganó «Tulum 🌴» como destino del viaje', Icons.emoji_events, type: ActivityType.vote);
+    log(g, 'Ganó «Tulum» como destino del viaje', Icons.emoji_events, type: ActivityType.vote);
   }
 
   @override

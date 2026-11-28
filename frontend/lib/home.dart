@@ -27,7 +27,7 @@ class _HomeShellState extends State<HomeShell> {
     final body = IndexedStack(
       index: _tab,
       children: [
-        GroupsTab(onCreateGroup: _openCreate),
+        GroupsTab(onCreateGroup: _openCreate, onOpenActivity: () => setState(() => _tab = 1)),
         const ActivityTab(),
         const ProfileTab(),
       ],
@@ -56,10 +56,7 @@ class _HomeShellState extends State<HomeShell> {
                             height: 34,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(gradient: grad, borderRadius: BorderRadius.circular(10)),
-                            child: const Text(
-                              '◎',
-                              style: TextStyle(color: bgCanvas, fontWeight: FontWeight.w900, fontSize: 18),
-                            ),
+                            child: const Icon(Icons.savings_rounded, color: Colors.white, size: 20),
                           ),
                           if (wideRail) ...[
                             const SizedBox(width: 10),
@@ -111,7 +108,7 @@ class _HomeShellState extends State<HomeShell> {
                           ),
                           child: Row(
                             children: [
-                              Avatar(s.emoji, size: 34),
+                              Avatar(s.name, size: 34),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Column(
@@ -145,8 +142,6 @@ class _HomeShellState extends State<HomeShell> {
       body: body,
       floatingActionButton: _tab == 0
           ? FloatingActionButton.extended(
-              backgroundColor: textPrimary,
-              foregroundColor: bgCanvas,
               onPressed: _openCreate,
               icon: const Icon(Icons.add_rounded),
               label: const Text('Nuevo bote', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -229,7 +224,8 @@ class _HomeShellState extends State<HomeShell> {
 
 class GroupsTab extends StatelessWidget {
   final VoidCallback onCreateGroup;
-  const GroupsTab({super.key, required this.onCreateGroup});
+  final VoidCallback? onOpenActivity;
+  const GroupsTab({super.key, required this.onCreateGroup, this.onOpenActivity});
 
   @override
   Widget build(BuildContext context) {
@@ -249,7 +245,7 @@ class GroupsTab extends StatelessWidget {
                     width: 350,
                     child: Padding(
                       padding: const EdgeInsets.only(top: 18, right: 20),
-                      child: _RecentActivityPanel(s: s),
+                      child: _RecentActivityPanel(s: s, onSeeAll: onOpenActivity),
                     ),
                   ),
                 ],
@@ -266,7 +262,7 @@ class GroupsTab extends StatelessWidget {
         children: [
           Row(
             children: [
-              Avatar(s.emoji, size: 42),
+              Avatar(s.name, size: 42),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -284,7 +280,7 @@ class GroupsTab extends StatelessWidget {
               ),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 12)),
-                onPressed: () => _openJoinModal(context, initialQrTab: true),
+                onPressed: () => _openJoinModal(context),
                 icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
                 label: const Text('Unirme', style: TextStyle(fontSize: 13)),
               ),
@@ -304,22 +300,9 @@ class GroupsTab extends StatelessWidget {
           const SizedBox(height: 24),
           Row(
             children: [
-              const Flexible(
-                child: Text(
-                  'Tus botes',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -0.2),
-                ),
-              ),
+              const Text('Tus botes', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -0.2)),
               const SizedBox(width: 8),
               Pill('${s.groups.length}', textSecondary),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: () => _openJoinModal(context),
-                icon: const Icon(Icons.login_rounded, size: 16),
-                label: const Text('Código'),
-              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -369,11 +352,7 @@ class GroupsTab extends StatelessWidget {
 
   Widget _portfolioHero(BuildContext context, AppStore s) => Container(
     padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(20),
-      gradient: heroCardGradient,
-      border: Border.all(color: accentPrimary.withValues(alpha: 0.30)),
-    ),
+    decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), gradient: heroCardGradient),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -388,7 +367,7 @@ class GroupsTab extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Flexible(child: Pill('+${usd(s.totalYield, 4)}', yieldMint, icon: Icons.trending_up_rounded)),
+            Pill('+${usd(s.totalYield, 4)}', yieldMint, icon: Icons.trending_up_rounded),
           ],
         ),
         const SizedBox(height: 6),
@@ -465,7 +444,7 @@ class GroupsTab extends StatelessWidget {
                 ),
                 onPressed: () => _addFunds(context),
                 icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Recargar USDC'),
+                label: const Text('Recargar'),
               ),
             ),
             const SizedBox(width: 10),
@@ -645,17 +624,13 @@ class GroupsTab extends StatelessWidget {
                   const SizedBox(height: 14),
                   Container(
                     padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: surface1,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: yieldMint.withValues(alpha: 0.35)),
-                    ),
+                    decoration: BoxDecoration(color: surface1, borderRadius: BorderRadius.circular(14)),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            Text(preview!.emoji, style: const TextStyle(fontSize: 26)),
+                            GroupGlyph(preview!.kind, size: 40),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Column(
@@ -685,7 +660,13 @@ class GroupsTab extends StatelessWidget {
                       Navigator.pop(c);
                       Navigator.push(context, MaterialPageRoute(builder: (_) => GroupScreen(g)));
                     },
-                    child: Text(preview != null ? 'Unirme a ${preview!.name}' : 'Unirme al bote'),
+                    child: Text(
+                      preview == null
+                          ? 'Unirme al bote'
+                          : !preview!.id.startsWith('preview_')
+                          ? 'Abrir ${preview!.name}'
+                          : 'Unirme a ${preview!.name}',
+                    ),
                   ),
                 ),
               ] else
@@ -728,7 +709,8 @@ class GroupsTab extends StatelessWidget {
 
 class _RecentActivityPanel extends StatelessWidget {
   final AppStore s;
-  const _RecentActivityPanel({required this.s});
+  final VoidCallback? onSeeAll;
+  const _RecentActivityPanel({required this.s, this.onSeeAll});
 
   @override
   Widget build(BuildContext context) {
@@ -740,35 +722,61 @@ class _RecentActivityPanel extends StatelessWidget {
         border: Border.all(color: borderSubtle),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Actividad reciente', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 12),
+          Row(
+            children: [
+              const Expanded(
+                child: Text('Actividad reciente', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              ),
+              if (onSeeAll != null)
+                TextButton(
+                  style: TextButton.styleFrom(minimumSize: const Size(0, 28), padding: const EdgeInsets.symmetric(horizontal: 6)),
+                  onPressed: onSeeAll,
+                  child: const Text('Ver todo', style: TextStyle(color: accentPrimary, fontSize: 12)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
           if (s.feed.isEmpty)
             const Text('Sin movimientos todavía.', style: TextStyle(color: textMuted, fontSize: 13))
           else
             for (final a in s.feed.take(6))
               Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    CircleAvatar(
-                      radius: 15,
-                      backgroundColor: surface2,
-                      child: Icon(a.icon, size: 15, color: _activityColor(a.type)),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () {
+                      final g = s.groups.where((gr) => gr.id == a.groupId).firstOrNull;
+                      if (g != null) Navigator.push(context, MaterialPageRoute(builder: (_) => GroupScreen(g)));
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                      child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(a.text, style: const TextStyle(fontSize: 12.5, height: 1.3)),
-                          Text('${a.group} · ${_ago(a.at)}', style: const TextStyle(color: textMuted, fontSize: 11)),
+                          CircleAvatar(
+                            radius: 15,
+                            backgroundColor: surface2,
+                            child: Icon(a.icon, size: 15, color: _activityColor(a.type)),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(a.text, style: const TextStyle(fontSize: 12.5, height: 1.3)),
+                                Text('${a.group} · ${_ago(a.at)}', style: const TextStyle(color: textMuted, fontSize: 11)),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
         ],
@@ -806,7 +814,7 @@ class GroupCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: borderSubtle),
                   ),
-                  child: Text(g.emoji, style: const TextStyle(fontSize: 22)),
+                  child: GroupGlyph(g.kind, size: 44),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -822,7 +830,7 @@ class GroupCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         g.settled != null
-                            ? 'Liquidado · ${g.protocol}'
+                            ? 'Repartido: ${usd(g.settled!.perAttendee)} c/u · ${g.protocol}'
                             : '${formatCountdown(g.date)} · ${g.protocol} ${(g.apy * 100).toStringAsFixed(1)}% anual',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -873,7 +881,7 @@ class GroupCard extends StatelessWidget {
                         Positioned(
                           left: i * 22.0,
                           child: Avatar(
-                            g.members[i].emoji,
+                            g.members[i].name,
                             size: 30,
                             dim: g.members[i].status == MStatus.invited,
                             ringColor: g.members[i].status == MStatus.flaked
@@ -942,10 +950,11 @@ class CreateGroupScreen extends StatefulWidget {
 class _CreateGroupScreenState extends State<CreateGroupScreen> {
   final _name = TextEditingController();
   int _step = 0;
-  String _emoji = '✈️', _protocol = 'Lulo';
+  String _kind = 'viaje', _protocol = 'Lulo';
   double _quota = 80, _penalty = .5;
   DateTime _date = DateTime.now().add(const Duration(days: 30));
   final Set<int> _invite = {0, 1, 2};
+  bool _payNow = true;
   String? _nameErr;
 
   @override
@@ -1053,12 +1062,13 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                   if (_step == 1) return setState(() => _step = 2);
                   final g = s.createGroup(
                     name: _name.text.trim(),
-                    emoji: _emoji,
+                    kind: _kind,
                     quota: _quota,
                     penalty: _penalty,
                     protocol: _protocol,
                     date: _date,
                     invite: [for (final i in _invite) AppStore.contacts[i]],
+                    payNow: _payNow && s.balance >= _quota,
                   );
                   Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => GroupScreen(g, openInviteOnMount: true)));
                 },
@@ -1081,19 +1091,13 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         spacing: 8,
         runSpacing: 8,
         children: [
-          for (final (e, label) in [
-            ('✈️', 'Viaje'),
-            ('🍽️', 'Cena'),
-            ('🎂', 'Cumple'),
-            ('🏠', 'Casa'),
-            ('🎉', 'Fiesta'),
-            ('⛷️', 'Escapada'),
-          ])
+          for (final MapEntry(key: e, value: (label, icon, _)) in groupKinds.entries)
             ChoiceChip(
-              label: Text('$e $label'),
-              selected: _emoji == e,
+              avatar: Icon(icon, size: 16, color: _kind == e ? Colors.white : textSecondary),
+              label: Text(label),
+              selected: _kind == e,
               onSelected: (_) => setState(() {
-                _emoji = e;
+                _kind = e;
                 if (_name.text.trim().isEmpty) _name.text = '$label con amigos';
                 _nameErr = null;
               }),
@@ -1184,43 +1188,64 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     ],
   );
 
-  Widget _step3(int n, double projected) => Column(
-    key: const ValueKey(2),
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      _section('Invitar amigos', '${_invite.length} seleccionados'),
-      const SizedBox(height: 4),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (var i = 0; i < AppStore.contacts.length; i++)
-            FilterChip(
-              avatar: Text(AppStore.contacts[i].$2),
-              label: Text(AppStore.contacts[i].$1),
-              selected: _invite.contains(i),
-              onSelected: (v) => setState(() => v ? _invite.add(i) : _invite.remove(i)),
+  Widget _step3(int n, double projected) {
+    final s = Store.of(context);
+    final hasFunds = s.balance >= _quota;
+    return Column(
+      key: const ValueKey(2),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _section('Invitar amigos', '${_invite.length} seleccionados'),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (var i = 0; i < AppStore.contacts.length; i++)
+              FilterChip(
+                avatar: Avatar(AppStore.contacts[i], size: 22),
+                label: Text(AppStore.contacts[i]),
+                selected: _invite.contains(i),
+                onSelected: (v) => setState(() => v ? _invite.add(i) : _invite.remove(i)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: SwitchListTile(
+            value: _payNow && hasFunds,
+            onChanged: hasFunds ? (v) => setState(() => _payNow = v) : null,
+            title: Text(
+              'Aportar mi cuota al crear (${usd(_quota, 0)} USDC)',
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
             ),
-        ],
-      ),
-      const SizedBox(height: 18),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Resumen del bote', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-              const SizedBox(height: 10),
-              _sumRow('Meta total', '${usd(n * _quota, 0)} USDC ($n personas)'),
-              _sumRow('Regla anti-cancelación', '${(_penalty * 100).round()}% (${usd(_quota * _penalty)} al grupo)'),
-              _sumRow('Rendimiento estimado al día del plan', '+${usd(projected)} USDC', color: yieldMint),
-            ],
+            subtitle: Text(
+              hasFunds
+                  ? 'Disponible: ${usd(s.balance)} · empieza a rendir desde el segundo 1'
+                  : 'Saldo insuficiente (${usd(s.balance)}). Puedes aportar luego dentro del bote.',
+              style: const TextStyle(color: textSecondary, fontSize: 12),
+            ),
           ),
         ),
-      ),
-    ],
-  );
+        const SizedBox(height: 14),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Resumen del bote', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                const SizedBox(height: 10),
+                _sumRow('Meta total', '${usd(n * _quota, 0)} USDC ($n personas)'),
+                _sumRow('Regla anti-cancelación', '${(_penalty * 100).round()}% (${usd(_quota * _penalty)} al grupo)'),
+                _sumRow('Rendimiento estimado al día del plan', '+${usd(projected)} USDC', color: yieldMint),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _livePreviewPanel(int n, double projected, double apy) => Container(
     padding: const EdgeInsets.all(18),
@@ -1239,17 +1264,13 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         const SizedBox(height: 12),
         Container(
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            gradient: heroCardGradient,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: accentPrimary.withValues(alpha: 0.3)),
-          ),
+          decoration: BoxDecoration(gradient: heroCardGradient, borderRadius: BorderRadius.circular(16)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Text(_emoji, style: const TextStyle(fontSize: 28)),
+                  GroupGlyph(_kind, size: 40),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -1340,18 +1361,20 @@ class _ActivityTabState extends State<ActivityTab> {
           children: [
             const Text('Actividad', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (k, label) in [
-                  ('all', 'Todo'),
-                  ('money', 'Aportes y yield'),
-                  ('decisions', 'Votos y gastos'),
-                  ('penalties', 'Cancelaciones'),
-                ])
-                  ChoiceChip(label: Text(label), selected: _filter == k, onSelected: (_) => setState(() => _filter = k)),
-              ],
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                spacing: 8,
+                children: [
+                  for (final (k, label) in [
+                    ('all', 'Todo'),
+                    ('money', 'Aportes y yield'),
+                    ('decisions', 'Votos y gastos'),
+                    ('penalties', 'Cancelaciones'),
+                  ])
+                    ChoiceChip(label: Text(label), selected: _filter == k, onSelected: (_) => setState(() => _filter = k)),
+                ],
+              ),
             ),
             const SizedBox(height: 14),
             if (items.isEmpty)
@@ -1447,7 +1470,7 @@ class ProfileTab extends StatelessWidget {
                 padding: const EdgeInsets.all(18),
                 child: Row(
                   children: [
-                    Avatar(s.emoji, size: 64),
+                    Avatar(s.name, size: 64),
                     const SizedBox(width: 16),
                     Expanded(
                       child: Column(
@@ -1619,7 +1642,6 @@ class ProfileTab extends StatelessWidget {
 
   void _editProfile(BuildContext context, AppStore s) {
     final ctl = TextEditingController(text: s.name);
-    var emoji = s.emoji;
     showAdaptiveModal(
       context,
       builder: (c) => StatefulBuilder(
@@ -1629,14 +1651,7 @@ class ProfileTab extends StatelessWidget {
           children: [
             const ModalHeader(title: 'Editar perfil'),
             const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final e in ['🦊', '😎', '🐼', '🦁', '🐸', '🦄', '🤠', '🧙'])
-                  HoverEmojiTile(emoji: e, selected: emoji == e, size: 42, onTap: () => set(() => emoji = e)),
-              ],
-            ),
+            Center(child: Avatar(s.name, size: 72)),
             const SizedBox(height: 14),
             TextField(
               controller: ctl,
@@ -1647,7 +1662,7 @@ class ProfileTab extends StatelessWidget {
               width: double.infinity,
               child: FilledButton(
                 onPressed: () {
-                  s.updateProfile(ctl.text, emoji);
+                  s.updateProfile(ctl.text);
                   Navigator.pop(c);
                 },
                 child: const Text('Guardar cambios'),

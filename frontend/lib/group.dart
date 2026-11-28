@@ -13,7 +13,7 @@ void showInvite(BuildContext context, Group g) {
     builder: (c) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ModalHeader(title: 'Invita a ${g.emoji} ${g.name}', subtitle: 'Comparte el QR o enlace: se unen y aportan en un toque, sin gas'),
+        ModalHeader(title: 'Invita a ${g.name}', subtitle: 'Comparte el QR o enlace: se unen y aportan en un toque, sin gas'),
         const SizedBox(height: 16),
         FakeQr(link, size: 172),
         const SizedBox(height: 14),
@@ -22,13 +22,13 @@ void showInvite(BuildContext context, Group g) {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: const Color(0xFF172229),
+            color: surface2,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: borderSubtle),
           ),
           child: Row(
             children: [
-              Text(g.emoji, style: const TextStyle(fontSize: 32)),
+              GroupGlyph(g.kind, size: 44),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -107,10 +107,17 @@ class _GroupScreenState extends State<GroupScreen> {
     final checkInAlert = g.settled == null && g.checkInOpen && mine == MStatus.paid ? 1 : 0;
     final splitView = MediaQuery.sizeOf(context).width >= 1024;
 
-    Widget badgeTab(String t, int n) => Badge(
-      isLabelVisible: n > 0,
-      label: Text('$n'),
-      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(t)),
+    final titleWidget = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        Text(
+          g.settled != null ? 'Código ${g.code} · Liquidado' : 'Código ${g.code} · ${formatCountdown(g.date)} · ${g.protocol}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w500),
+        ),
+      ],
     );
 
     final actions = <Widget>[
@@ -118,12 +125,32 @@ class _GroupScreenState extends State<GroupScreen> {
         IconButton(tooltip: 'Invitar amigos', onPressed: () => showInvite(context, g), icon: const Icon(Icons.person_add_alt_rounded)),
       if (g.settled == null)
         PopupMenuButton<String>(
-          tooltip: 'Atajos de demo',
+          tooltip: 'Simular demo',
           onSelected: (v) {
             if (v == 'ff') s.fastForward(g, 30);
             if (v == 'pay') s.simulateFriendsPay(g);
             if (v == 'more') _inviteMore(context, g);
           },
+          child: Container(
+            margin: const EdgeInsets.only(right: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: surface2,
+              borderRadius: BorderRadius.circular(99),
+              border: Border.all(color: borderStrong),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.bolt_rounded, size: 15, color: yieldMint),
+                SizedBox(width: 4),
+                Text(
+                  'Demo',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textPrimary),
+                ),
+              ],
+            ),
+          ),
           itemBuilder: (_) => const [
             PopupMenuItem(
               value: 'ff',
@@ -158,10 +185,7 @@ class _GroupScreenState extends State<GroupScreen> {
 
     if (splitView) {
       return Scaffold(
-        appBar: AppBar(
-          title: Text('${g.emoji} ${g.name}', maxLines: 1, overflow: TextOverflow.ellipsis),
-          actions: actions,
-        ),
+        appBar: AppBar(title: titleWidget, actions: actions),
         body: ResponsiveCenter(
           maxWidth: 1240,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -218,20 +242,31 @@ class _GroupScreenState extends State<GroupScreen> {
       length: 4,
       child: Scaffold(
         appBar: AppBar(
-          title: Text('${g.emoji} ${g.name}', maxLines: 1, overflow: TextOverflow.ellipsis),
+          title: titleWidget,
           actions: actions,
-          bottom: TabBar(
-            tabAlignment: TabAlignment.fill,
-            dividerColor: borderSubtle,
-            indicatorColor: yieldMint,
-            labelColor: textPrimary,
-            unselectedLabelColor: textMuted,
-            tabs: [
-              const Tab(text: 'Bote'),
-              Tab(child: badgeTab('Votar', pendingVotes)),
-              Tab(child: badgeTab('Gastos', pendingExp)),
-              Tab(child: badgeTab('Cierre', checkInAlert)),
-            ],
+          // control segmentado estilo iOS
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(48),
+            child: Container(
+              height: 36,
+              margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(color: surface1, borderRadius: BorderRadius.circular(10)),
+              child: TabBar(
+                tabAlignment: TabAlignment.fill,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+                indicatorSize: TabBarIndicatorSize.tab,
+                indicator: BoxDecoration(color: surface3, borderRadius: BorderRadius.circular(8)),
+                labelColor: textPrimary,
+                unselectedLabelColor: textSecondary,
+                tabs: [
+                  const Tab(text: 'Bote'),
+                  Tab(child: CountLabel('Votar', pendingVotes)),
+                  Tab(child: CountLabel('Gastos', pendingExp)),
+                  Tab(child: CountLabel('Cierre', checkInAlert)),
+                ],
+              ),
+            ),
           ),
         ),
         body: TabBarView(children: [PotTab(g), VotesTab(g), ExpensesTab(g), CloseTab(g)]),
@@ -256,19 +291,13 @@ class _GroupScreenState extends State<GroupScreen> {
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: active ? borderStrong : Colors.transparent),
             ),
-            child: Badge(
-              isLabelVisible: badge > 0,
-              label: Text('$badge'),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                    color: active ? textPrimary : textSecondary,
-                  ),
-                ),
+            child: CountLabel(
+              label,
+              badge,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                color: active ? textPrimary : textSecondary,
               ),
             ),
           ),
@@ -279,9 +308,9 @@ class _GroupScreenState extends State<GroupScreen> {
 
   void _inviteMore(BuildContext context, Group g) {
     final s = Store.of(context);
-    final avail = AppStore.contacts.where((c) => !g.members.any((m) => m.name == c.$1)).toList();
+    final avail = AppStore.contacts.where((c) => !g.members.any((m) => m.name == c)).toList();
     if (avail.isEmpty) return snack(context, 'Ya invitaste a todos tus contactos');
-    final sel = <(String, String)>{};
+    final sel = <String>{};
     showAdaptiveModal(
       context,
       builder: (c) => StatefulBuilder(
@@ -295,8 +324,8 @@ class _GroupScreenState extends State<GroupScreen> {
               CheckboxListTile(
                 value: sel.contains(a),
                 onChanged: (v) => set(() => v! ? sel.add(a) : sel.remove(a)),
-                secondary: Avatar(a.$2, size: 36),
-                title: Text(a.$1),
+                secondary: Avatar(a, size: 36),
+                title: Text(a),
                 contentPadding: EdgeInsets.zero,
               ),
             const SizedBox(height: 12),
@@ -351,20 +380,16 @@ class PotTab extends StatelessWidget {
             // Vault Hero Card
             Container(
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                gradient: heroCardGradient,
-                border: Border.all(color: accentPrimary.withValues(alpha: 0.30)),
-              ),
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), gradient: heroCardGradient),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Total en el bote',
-                          style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
+                          g.settled != null ? 'Total repartido del bote' : 'Total en el bote',
+                          style: const TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
                         ),
                       ),
                       _ProtocolPill(
@@ -383,10 +408,10 @@ class PotTab extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.baseline,
                       textBaseline: TextBaseline.alphabetic,
                       children: [
-                        Text('\$$vaultWhole', style: monoStyle.copyWith(fontSize: 38, fontWeight: FontWeight.w800, letterSpacing: -1.2)),
+                        Text('\$$vaultWhole', style: tabularStyle.copyWith(fontSize: 38, fontWeight: FontWeight.w800, letterSpacing: -1.2)),
                         Text(
                           '.$vaultCents',
-                          style: monoStyle.copyWith(fontSize: 22, fontWeight: FontWeight.w700, color: textSecondary),
+                          style: tabularStyle.copyWith(fontSize: 22, fontWeight: FontWeight.w700, color: textSecondary),
                         ),
                         const SizedBox(width: 8),
                         const Text(
@@ -401,11 +426,11 @@ class PotTab extends StatelessWidget {
                     children: [
                       Text(
                         '+\$$yPrefix',
-                        style: monoStyle.copyWith(color: yieldMint, fontSize: 13.5, fontWeight: FontWeight.w700),
+                        style: tabularStyle.copyWith(color: yieldMint, fontSize: 13.5, fontWeight: FontWeight.w700),
                       ),
                       Text(
                         yMicro,
-                        style: monoStyle.copyWith(color: yieldMint.withValues(alpha: 0.55), fontSize: 13.5, fontWeight: FontWeight.w700),
+                        style: tabularStyle.copyWith(color: yieldMint.withValues(alpha: 0.55), fontSize: 13.5, fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -418,9 +443,7 @@ class PotTab extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  _StackedAllocationBar(g: g),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   Wrap(
                     spacing: 14,
                     runSpacing: 6,
@@ -454,11 +477,7 @@ class PotTab extends StatelessWidget {
             // Escudo Anti-Cancelación Card
             Container(
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: surface1,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: (g.penalties > 0 ? yieldMint : statusWarn).withValues(alpha: 0.28)),
-              ),
+              decoration: BoxDecoration(color: surface1, borderRadius: BorderRadius.circular(16)),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -501,9 +520,20 @@ class PotTab extends StatelessWidget {
             const SizedBox(height: 14),
 
             // Personal status CTA
-            if (g.settled == null && mine == MStatus.invited)
+            if (g.settled != null)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.celebration_rounded, color: yieldMint),
+                  title: const Text('Bote liquidado', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                    'Se repartieron ${usd(g.settled!.perAttendee)} USDC por asistente · Gas \$0',
+                    style: const TextStyle(color: textSecondary, fontSize: 12.5),
+                  ),
+                ),
+              )
+            else if (mine == MStatus.invited)
               FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: yieldMint, foregroundColor: bgCanvas),
+                style: FilledButton.styleFrom(backgroundColor: yieldMint, foregroundColor: Colors.white),
                 onPressed: () => _depositSheet(context, g),
                 icon: const Icon(Icons.bolt_rounded),
                 label: Text('Aportar mi cuota · ${usd(g.quota, 0)} USDC'),
@@ -512,7 +542,7 @@ class PotTab extends StatelessWidget {
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.verified_rounded, color: yieldMint),
-                  title: const Text('Tu aporte está asegurado', style: TextStyle(fontWeight: FontWeight.w600)),
+                  title: const Text('Aporte asegurado', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
                   subtitle: Text(
                     g.penalty > 0 ? 'Si cancelas, ${usd(penaltyAmt)} pasan al bote del grupo' : 'Sin retención por cancelación',
                     style: const TextStyle(color: textSecondary, fontSize: 12.5),
@@ -527,7 +557,7 @@ class PotTab extends StatelessWidget {
               const Card(
                 child: ListTile(
                   leading: Icon(Icons.check_circle_rounded, color: statusInfo),
-                  title: Text('Asistencia confirmada', style: TextStyle(fontWeight: FontWeight.w600)),
+                  title: Text('Asistencia confirmada', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
                   subtitle: Text(
                     'Tu cuota + rendimientos están listos para el reparto en Cierre.',
                     style: TextStyle(color: textSecondary, fontSize: 12.5),
@@ -546,14 +576,14 @@ class PotTab extends StatelessWidget {
                     '${usd(g.deposits, 0)} / ${usd(g.members.length * g.quota, 0)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: monoStyle.copyWith(color: textSecondary, fontSize: 12.5),
+                    style: tabularStyle.copyWith(color: textSecondary, fontSize: 12.5),
                   ),
                 ),
                 if (g.settled == null && g.by(MStatus.invited).isNotEmpty)
                   TextButton(
                     style: TextButton.styleFrom(minimumSize: const Size(0, 32), padding: const EdgeInsets.symmetric(horizontal: 8)),
                     onPressed: () => s.simulateFriendsPay(g),
-                    child: const Text('Todos aportan', style: TextStyle(color: yieldMint, fontSize: 12)),
+                    child: const Text('Todos aportan', style: TextStyle(color: accentPrimary, fontSize: 12)),
                   ),
               ],
             ),
@@ -568,7 +598,7 @@ class PotTab extends StatelessWidget {
                     child: Row(
                       children: [
                         Avatar(
-                          m.emoji,
+                          m.name,
                           size: 38,
                           dim: m.status == MStatus.flaked || m.status == MStatus.invited,
                           ringColor: switch (m.status) {
@@ -588,43 +618,42 @@ class PotTab extends StatelessWidget {
                                 style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
                               ),
                               const SizedBox(height: 2),
-                              Text(switch (m.status) {
-                                MStatus.invited => 'Invitado · aporte pendiente',
-                                MStatus.paid => 'Aporte confirmado · rindiendo',
-                                MStatus.flaked => 'Canceló · dejó ${usd(g.quota * g.penalty)} al bote',
-                                MStatus.attended => 'Asistencia confirmada 📍',
-                              }, style: const TextStyle(color: textSecondary, fontSize: 12)),
+                              Text(
+                                switch (m.status) {
+                                  MStatus.invited => 'Pendiente de aportar',
+                                  MStatus.paid => 'Aportó · rindiendo',
+                                  MStatus.flaked => 'Canceló · su retención va al bote',
+                                  MStatus.attended => 'Llegó',
+                                },
+                                style: TextStyle(
+                                  color: switch (m.status) {
+                                    MStatus.invited => statusWarn,
+                                    MStatus.flaked => statusDanger,
+                                    MStatus.attended => statusInfo,
+                                    MStatus.paid => textSecondary,
+                                  },
+                                  fontSize: 12,
+                                ),
+                              ),
                             ],
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              switch (m.status) {
-                                MStatus.invited => '\$0.00',
-                                MStatus.paid || MStatus.attended => '+${usd(g.quota)}',
-                                MStatus.flaked => '+${usd(g.quota * g.penalty)}',
-                              },
-                              style: monoStyle.copyWith(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13.5,
-                                color: switch (m.status) {
-                                  MStatus.invited => textMuted,
-                                  MStatus.paid || MStatus.attended => yieldMint,
-                                  MStatus.flaked => statusWarn,
-                                },
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            switch (m.status) {
-                              MStatus.invited => const Pill('Pendiente', statusWarn),
-                              MStatus.paid => const Pill('Confirmado', yieldMint),
-                              MStatus.flaked => const Pill('Canceló', statusDanger),
-                              MStatus.attended => const Pill('Asistió', statusInfo),
+                        Text(
+                          switch (m.status) {
+                            MStatus.invited => '\$0.00',
+                            MStatus.paid || MStatus.attended => '+${usd(g.quota)}',
+                            MStatus.flaked => '+${usd(g.quota * g.penalty)}',
+                          },
+                          style: tabularStyle.copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                            color: switch (m.status) {
+                              MStatus.invited => textMuted,
+                              MStatus.paid || MStatus.attended => yieldMint,
+                              MStatus.flaked => statusWarn,
                             },
-                          ],
+                          ),
                         ),
                         if (m.id != AppStore.me && m.status == MStatus.paid && g.settled == null) ...[
                           const SizedBox(width: 4),
@@ -754,45 +783,6 @@ class _ProtocolPill extends StatelessWidget {
   );
 }
 
-class _StackedAllocationBar extends StatelessWidget {
-  final Group g;
-  const _StackedAllocationBar({required this.g});
-
-  @override
-  Widget build(BuildContext context) {
-    final total = max(0.01, g.deposits + g.yieldEarned + g.penalties);
-    final capF = g.deposits / total;
-    final yldF = g.yieldEarned / total;
-    final penF = g.penalties / total;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(99),
-      child: SizedBox(
-        height: 9,
-        child: Row(
-          children: [
-            if (capF > 0)
-              Expanded(
-                flex: max(1, (capF * 1000).round()),
-                child: Container(color: textPrimary.withValues(alpha: 0.85)),
-              ),
-            if (yldF > 0)
-              Expanded(
-                flex: max(15, (yldF * 1000).round()),
-                child: Container(color: yieldMint),
-              ),
-            if (penF > 0)
-              Expanded(
-                flex: max(15, (penF * 1000).round()),
-                child: Container(color: statusWarn),
-              ),
-            if (g.deposits + g.yieldEarned + g.penalties == 0) Expanded(child: Container(color: borderSubtle)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _LegendDot extends StatelessWidget {
   final Color color;
   final String label;
@@ -826,7 +816,7 @@ void _depositSheet(BuildContext context, Group g) {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ModalHeader(title: 'Aportar ${usd(g.quota, 0)} USDC', subtitle: 'Para ${g.emoji} ${g.name} · invierte en ${g.protocol}'),
+            ModalHeader(title: 'Aportar ${usd(g.quota, 0)} USDC', subtitle: 'Para ${g.name} · invierte en ${g.protocol}'),
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(12),
@@ -912,11 +902,7 @@ void _depositSheet(BuildContext context, Group g) {
             if (method == 0 && short)
               Container(
                 padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: statusWarn.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: statusWarn.withValues(alpha: 0.3)),
-                ),
+                decoration: BoxDecoration(color: statusWarn.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
                 child: Row(
                   children: [
                     const Expanded(
@@ -953,7 +939,7 @@ void _depositSheet(BuildContext context, Group g) {
                         if (method != 0) s.addFunds(g.quota);
                         s.deposit(g);
                         if (c.mounted) Navigator.pop(c);
-                        if (context.mounted) snack(context, '✅ Aporte confirmado. Ya está rindiendo en ${g.protocol}.');
+                        if (context.mounted) snack(context, 'Aporte confirmado. Ya está rindiendo en ${g.protocol}.');
                       },
               ),
             ),
@@ -1078,8 +1064,6 @@ class VotesTab extends StatelessWidget {
             bottom: 20,
             child: FloatingActionButton.extended(
               heroTag: 'poll',
-              backgroundColor: textPrimary,
-              foregroundColor: bgCanvas,
               onPressed: () => _newPoll(context, g),
               icon: const Icon(Icons.how_to_vote_rounded),
               label: const Text('Nueva votación', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -1134,12 +1118,15 @@ class VotesTab extends StatelessWidget {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  if (author != null) ...[
-                    Avatar(author.emoji, size: 18),
-                    const SizedBox(width: 6),
-                    Text('${author.name} · ', style: const TextStyle(color: textMuted, fontSize: 12)),
-                  ],
-                  Text('$votedMembers/${g.members.length} votaron', style: tabularStyle.copyWith(color: textMuted, fontSize: 12)),
+                  if (author != null) ...[Avatar(author.name, size: 18), const SizedBox(width: 6)],
+                  Expanded(
+                    child: Text(
+                      '${author != null ? '${author.name} · ' : ''}$votedMembers/${g.members.length} votaron',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tabularStyle.copyWith(color: textMuted, fontSize: 12),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -1185,7 +1172,7 @@ class VotesTab extends StatelessWidget {
                   if (p.closed && p.total > 0)
                     Expanded(
                       child: Text(
-                        p.isTie ? '🤝 Empate: ${p.winners.map((w) => w.text).join(' · ')}' : '🏆 ${p.winner.text}',
+                        p.isTie ? 'Empate: ${p.winners.map((w) => w.text).join(' · ')}' : 'Ganó ${p.winner.text}',
                         textAlign: TextAlign.right,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1281,7 +1268,7 @@ class VotesTab extends StatelessWidget {
                             if (voterMembers.isNotEmpty) ...[
                               const SizedBox(width: 6),
                               for (final m in voterMembers.take(3))
-                                Padding(padding: const EdgeInsets.only(left: 2), child: Avatar(m.emoji, size: 19)),
+                                Padding(padding: const EdgeInsets.only(left: 2), child: Avatar(m.name, size: 19)),
                             ],
                             if (p.total > 0) ...[
                               const SizedBox(width: 8),
@@ -1309,9 +1296,9 @@ class VotesTab extends StatelessWidget {
     String? selectedPreset;
 
     const presets = {
-      '🍽️ ¿Dónde cenamos?': ['Tacos 🌮', 'Sushi 🍣', 'Pizza 🍕'],
-      '📅 ¿Qué día salimos?': ['Viernes', 'Sábado', 'Domingo'],
-      '🚕 ¿Cómo vamos?': ['Uber compartido 🚕', 'Auto propio 🚗', 'Transporte público 🚇'],
+      '¿Dónde cenamos?': ['Tacos', 'Sushi', 'Pizza'],
+      '¿Qué día salimos?': ['Viernes', 'Sábado', 'Domingo'],
+      '¿Cómo vamos?': ['Uber compartido', 'Auto propio', 'Transporte público'],
     };
 
     showAdaptiveModal(
@@ -1428,11 +1415,11 @@ class _ExpensesTabState extends State<ExpensesTab> {
   String _filter = 'all';
 
   static const cats = {
-    'Alojamiento': (Icons.hotel_rounded, Color(0xFF8B5CF6), '🏨'),
-    'Comida': (Icons.restaurant_rounded, Color(0xFFF59E0B), '🍽️'),
-    'Transporte': (Icons.local_taxi_rounded, Color(0xFF38BDF8), '🚕'),
-    'Actividad': (Icons.confirmation_number_rounded, Color(0xFFEC4899), '🎟️'),
-    'Otro': (Icons.receipt_long_rounded, Color(0xFF9CA3AF), '🧾'),
+    'Alojamiento': (Icons.hotel_rounded, systemIndigo),
+    'Comida': (Icons.restaurant_rounded, statusWarn),
+    'Transporte': (Icons.local_taxi_rounded, accentPrimary),
+    'Actividad': (Icons.confirmation_number_rounded, systemPink),
+    'Otro': (Icons.receipt_long_rounded, Color(0xFF8E8E93)),
   };
 
   @override
@@ -1465,6 +1452,29 @@ class _ExpensesTabState extends State<ExpensesTab> {
             child: ListView(
               padding: EdgeInsets.fromLTRB(20, 16, 20, widget.desktopInlineAction ? 30 : 100),
               children: [
+                if (g.settled == null && mine == MStatus.invited) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(color: statusWarn.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.info_outline_rounded, color: statusWarn, size: 18),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Aporta tu cuota (${usd(g.quota, 0)} USDC) para activar votos y pedir reembolsos.',
+                            style: const TextStyle(color: textPrimary, fontSize: 12.5),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => _depositSheet(context, g),
+                          child: const Text('Aportar', style: TextStyle(color: yieldMint, fontSize: 12.5)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -1476,7 +1486,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
                             children: [
                               const Text('Reembolsado del bote', style: TextStyle(color: textSecondary, fontSize: 12.5)),
                               const SizedBox(height: 2),
-                              Text(usd(g.spent), style: monoStyle.copyWith(fontSize: 22, fontWeight: FontWeight.w800)),
+                              Text(usd(g.spent), style: tabularStyle.copyWith(fontSize: 22, fontWeight: FontWeight.w800)),
                             ],
                           ),
                         ),
@@ -1545,8 +1555,8 @@ class _ExpensesTabState extends State<ExpensesTab> {
             bottom: 20,
             child: FloatingActionButton.extended(
               heroTag: 'exp',
-              backgroundColor: canSubmit ? textPrimary : surface3,
-              foregroundColor: canSubmit ? bgCanvas : textMuted,
+              backgroundColor: canSubmit ? accentPrimary : surface3,
+              foregroundColor: canSubmit ? Colors.white : textMuted,
               onPressed: canSubmit ? () => _newExpense(context, g) : () => snack(context, 'Primero aporta tu cuota para pedir reembolsos'),
               icon: const Icon(Icons.receipt_long_rounded),
               label: const Text('Subir recibo', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -1596,7 +1606,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(usd(e.amount), style: monoStyle.copyWith(fontSize: 17, fontWeight: FontWeight.w800)),
+                      Text(usd(e.amount), style: tabularStyle.copyWith(fontSize: 17, fontWeight: FontWeight.w800)),
                       const Text(
                         'USDC',
                         style: TextStyle(color: textMuted, fontSize: 10.5, fontWeight: FontWeight.w600),
@@ -1618,7 +1628,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
                   ),
                   for (final id in e.yes.take(4))
                     if (g.maybeMember(id) != null)
-                      Padding(padding: const EdgeInsets.only(left: 2), child: Avatar(g.maybeMember(id)!.emoji, size: 20)),
+                      Padding(padding: const EdgeInsets.only(left: 2), child: Avatar(g.maybeMember(id)!.name, size: 20)),
                 ],
               ),
               const SizedBox(height: 6),
@@ -1648,16 +1658,16 @@ class _ExpensesTabState extends State<ExpensesTab> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       switch (e.status) {
-                        EStatus.paid => const Pill('Reembolsado ⚡', yieldMint),
+                        EStatus.paid => const Pill('Reembolsado', yieldMint),
                         EStatus.rejected => const Pill('Rechazado', statusDanger),
-                        EStatus.pending => Pill('${e.yes.length}/${g.needed} a favor · ${e.no.length} no', statusWarn),
+                        EStatus.pending => const Pill('En votación', statusWarn),
                       },
                       if (e.hasReceipt)
                         ActionChip(
                           visualDensity: VisualDensity.compact,
                           avatar: const Icon(Icons.receipt_outlined, size: 14),
                           label: const Text('Recibo', style: TextStyle(fontSize: 11.5)),
-                          onPressed: () => snack(context, 'Vista previa del recibo: ${e.desc} (${usd(e.amount)})'),
+                          onPressed: () => _showReceiptModal(context, g, e, payer?.name ?? 'Integrante'),
                         ),
                     ],
                   ),
@@ -1680,14 +1690,14 @@ class _ExpensesTabState extends State<ExpensesTab> {
                           style: FilledButton.styleFrom(
                             minimumSize: const Size(0, 34),
                             padding: const EdgeInsets.symmetric(horizontal: 12),
-                            backgroundColor: e.yes.contains(AppStore.me) ? yieldMint : textPrimary,
-                            foregroundColor: bgCanvas,
+                            backgroundColor: e.yes.contains(AppStore.me) ? yieldMint : accentPrimary,
+                            foregroundColor: Colors.white,
                           ),
                           onPressed: () {
                             s.voteExpense(g, e, true);
-                            if (e.status == EStatus.paid) snack(context, '⚡ Reembolsados ${usd(e.amount)} USDC a ${payer?.name ?? ''}');
+                            if (e.status == EStatus.paid) snack(context, 'Reembolsados ${usd(e.amount)} USDC a ${payer?.name ?? ''}');
                           },
-                          child: Text(e.yes.contains(AppStore.me) ? 'Aprobado ✓' : 'Aprobar', style: const TextStyle(fontSize: 12)),
+                          child: Text(e.yes.contains(AppStore.me) ? 'Aprobado' : 'Aprobar', style: const TextStyle(fontSize: 12)),
                         ),
                       ],
                     )
@@ -1695,7 +1705,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
                     TextButton(
                       onPressed: () {
                         s.approveExpenseDemo(g, e);
-                        if (e.status == EStatus.paid) snack(context, '⚡ Reembolsados ${usd(e.amount)} USDC (Gas \$0)');
+                        if (e.status == EStatus.paid) snack(context, 'Reembolsados ${usd(e.amount)} USDC (Gas \$0)');
                       },
                       child: const Text('Simular aprobación', style: TextStyle(color: yieldMint, fontSize: 12)),
                     ),
@@ -1704,6 +1714,86 @@ class _ExpensesTabState extends State<ExpensesTab> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  void _showReceiptModal(BuildContext context, Group g, Expense e, String payerName) {
+    final catMeta = cats[e.category] ?? cats['Otro']!;
+    showAdaptiveModal(
+      context,
+      maxWidth: 420,
+      builder: (c) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ModalHeader(title: 'Comprobante del gasto', subtitle: '${g.name} · ${e.category}'),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: surface1,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: borderStrong),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(color: catMeta.$2.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(10)),
+                      child: Icon(catMeta.$1, color: catMeta.$2, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(e.desc, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                          Text('Pagado por $payerName', style: const TextStyle(color: textSecondary, fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      usd(e.amount),
+                      style: tabularStyle.copyWith(fontSize: 18, fontWeight: FontWeight.w800, color: yieldMint),
+                    ),
+                  ],
+                ),
+                const Divider(height: 22),
+                Row(
+                  children: [
+                    const Text('Lectura OCR', style: TextStyle(color: textSecondary, fontSize: 12.5)),
+                    const Spacer(),
+                    const Pill('Verificado (demo)', yieldMint),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Text('Red de reembolso', style: TextStyle(color: textSecondary, fontSize: 12.5)),
+                    const Spacer(),
+                    Text('Solana USDC · Gas \$0', style: tabularStyle.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Text('Aprobaciones', style: TextStyle(color: textSecondary, fontSize: 12.5)),
+                    const Spacer(),
+                    Text(
+                      '${e.yes.length} de ${g.needed} requeridas',
+                      style: tabularStyle.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1769,7 +1859,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
                           ],
                         )
                       : Text(
-                          scanState == 2 ? '✅ Recibo leído automáticamente (demo)' : '📄 Subir o escanear recibo (demo)',
+                          scanState == 2 ? 'Recibo leído automáticamente (demo)' : 'Subir o escanear recibo (demo)',
                           style: TextStyle(color: scanState == 2 ? yieldMint : textPrimary, fontWeight: FontWeight.w600, fontSize: 13),
                         ),
                 ),
@@ -1781,7 +1871,12 @@ class _ExpensesTabState extends State<ExpensesTab> {
               runSpacing: 6,
               children: [
                 for (final k in cats.keys)
-                  ChoiceChip(label: Text('${cats[k]!.$3} $k'), selected: cat == k, onSelected: (_) => set(() => cat = k)),
+                  ChoiceChip(
+                    avatar: Icon(cats[k]!.$1, size: 16, color: cat == k ? Colors.white : textSecondary),
+                    label: Text(k),
+                    selected: cat == k,
+                    onSelected: (_) => set(() => cat = k),
+                  ),
               ],
             ),
             const SizedBox(height: 12),
@@ -1879,10 +1974,10 @@ class _CloseTabState extends State<CloseTab> {
                       if (!g.checkInOpen)
                         SizedBox(
                           width: double.infinity,
-                          child: FilledButton.icon(
+                          child: OutlinedButton.icon(
                             onPressed: () => s.openCheckIn(g),
-                            icon: const Icon(Icons.lock_open_rounded, size: 18),
-                            label: const Text('Habilitar confirmación de asistencia (demo)'),
+                            icon: const Icon(Icons.event_available_rounded, size: 18),
+                            label: const Text('Simular que llegó el día'),
                           ),
                         )
                       else ...[
@@ -1890,7 +1985,7 @@ class _CloseTabState extends State<CloseTab> {
                           SizedBox(
                             width: double.infinity,
                             child: FilledButton.icon(
-                              style: FilledButton.styleFrom(backgroundColor: yieldMint, foregroundColor: bgCanvas),
+                              style: FilledButton.styleFrom(backgroundColor: yieldMint, foregroundColor: Colors.white),
                               onPressed: () async {
                                 if (!s.faceIdPay || await biometric(context, 'Confirmar ubicación y asistencia')) {
                                   s.checkIn(g, AppStore.me);
@@ -1902,7 +1997,7 @@ class _CloseTabState extends State<CloseTab> {
                           )
                         else
                           Pill(
-                            mine == MStatus.attended ? 'Tu asistencia ya está confirmada ✅' : 'Sin aporte activo',
+                            mine == MStatus.attended ? 'Tu asistencia ya está confirmada' : 'Sin aporte activo',
                             mine == MStatus.attended ? yieldMint : textMuted,
                           ),
                         const SizedBox(height: 12),
@@ -1916,7 +2011,7 @@ class _CloseTabState extends State<CloseTab> {
                             if (g.by(MStatus.paid).isNotEmpty)
                               TextButton(
                                 onPressed: () => s.checkInAll(g),
-                                child: const Text('Confirmar todos', style: TextStyle(color: yieldMint, fontSize: 12)),
+                                child: const Text('Confirmar todos', style: TextStyle(color: accentPrimary, fontSize: 12)),
                               ),
                           ],
                         ),
@@ -1932,7 +2027,7 @@ class _CloseTabState extends State<CloseTab> {
                               ),
                               child: Row(
                                 children: [
-                                  Avatar(m.emoji, size: 30, dim: m.status == MStatus.flaked),
+                                  Avatar(m.name, size: 30, dim: m.status == MStatus.flaked),
                                   const SizedBox(width: 10),
                                   Expanded(
                                     child: Text(
@@ -1943,17 +2038,17 @@ class _CloseTabState extends State<CloseTab> {
                                   if (m.status == MStatus.paid) ...[
                                     TextButton(
                                       onPressed: () => s.checkIn(g, m.id),
-                                      child: const Text('✓ Llegó', style: TextStyle(color: yieldMint, fontSize: 12)),
+                                      child: const Text('Llegó', style: TextStyle(color: yieldMint, fontSize: 12)),
                                     ),
                                     TextButton(
                                       onPressed: () {
                                         final err = s.cancel(g, m.id);
                                         if (err != null) snack(context, err);
                                       },
-                                      child: const Text('✕ Faltó', style: TextStyle(color: statusDanger, fontSize: 12)),
+                                      child: const Text('Faltó', style: TextStyle(color: statusDanger, fontSize: 12)),
                                     ),
                                   ] else if (m.status == MStatus.attended)
-                                    const Pill('Asistió 📍', statusInfo)
+                                    const Pill('Asistió', statusInfo)
                                   else
                                     const Pill('Canceló', statusDanger),
                                 ],
@@ -1975,7 +2070,6 @@ class _CloseTabState extends State<CloseTab> {
                 decoration: BoxDecoration(
                   color: surface2,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: yieldMint.withValues(alpha: 0.4)),
                   gradient: LinearGradient(
                     colors: [yieldGreen.withValues(alpha: 0.14), surface1],
                     begin: Alignment.topLeft,
@@ -1993,7 +2087,7 @@ class _CloseTabState extends State<CloseTab> {
                           : mine == MStatus.flaked
                           ? 'Recuperaste ${usd(st.flakerRefund)} USDC'
                           : 'Bote cerrado · ${usd(st.perAttendee)} c/u',
-                      style: monoStyle.copyWith(fontSize: 28, fontWeight: FontWeight.w800),
+                      style: tabularStyle.copyWith(fontSize: 28, fontWeight: FontWeight.w800),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -2007,7 +2101,7 @@ class _CloseTabState extends State<CloseTab> {
                           child: OutlinedButton.icon(
                             onPressed: () {
                               final txt =
-                                  'SplitYield · ${g.emoji} ${g.name}\nAsistentes: ${st.attendees} · Cancelaciones: ${st.flakers}\nBote repartido: ${usd(st.pool)} USDC (${usd(st.perAttendee)} c/u)';
+                                  'SplitYield · ${g.name}\nAsistentes: ${st.attendees} · Cancelaciones: ${st.flakers}\nBote repartido: ${usd(st.pool)} USDC (${usd(st.perAttendee)} c/u)';
                               Clipboard.setData(ClipboardData(text: txt));
                               snack(context, 'Resumen de cierre copiado');
                             },
@@ -2050,27 +2144,31 @@ class _CloseTabState extends State<CloseTab> {
                     ),
                     const SizedBox(height: 10),
                     _row('Tu aporte inicial', usd(g.quota)),
-                    _row('Subsidio por cancelaciones (${st.flakers})', '+${usd(st.subsidyPerAttendee)}', yieldMint),
+                    _row(
+                      'Subsidio por cancelaciones (${st.flakers})',
+                      '+${usd(st.subsidyPerAttendee)}',
+                      st.subsidyPerAttendee > 0 ? yieldMint : textSecondary,
+                    ),
                     _row('Rendimiento generado (${g.protocol})', '+${usd(st.yieldPerAttendee, 4)}', yieldMint),
-                    _row('Tu parte de gastos del bote', '-${usd(st.expenseSharePerAttendee)}', statusDanger),
+                    _row(
+                      'Tu parte de gastos del bote',
+                      st.expenseSharePerAttendee > 0 ? '-${usd(st.expenseSharePerAttendee)}' : usd(0),
+                      st.expenseSharePerAttendee > 0 ? statusDanger : textSecondary,
+                    ),
                     const Divider(height: 20),
                     _row('Bote final (${st.attendees} asistentes)', usd(st.pool)),
                     const SizedBox(height: 12),
                     Container(
                       padding: const EdgeInsets.all(14),
                       width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: surface2,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: yieldMint.withValues(alpha: 0.35)),
-                      ),
+                      decoration: BoxDecoration(color: surface2, borderRadius: BorderRadius.circular(14)),
                       child: Column(
                         children: [
                           const Text('Cada asistente recibe', style: TextStyle(color: textSecondary, fontSize: 12.5)),
                           const SizedBox(height: 2),
                           Text(
                             usd(st.perAttendee),
-                            style: monoStyle.copyWith(color: yieldMint, fontSize: 30, fontWeight: FontWeight.w800),
+                            style: tabularStyle.copyWith(color: yieldMint, fontSize: 30, fontWeight: FontWeight.w800),
                           ),
                           Text(
                             '${st.netPerAttendee >= 0 ? '+${usd(st.netPerAttendee)} vs. cuota' : '${usd(st.netPerAttendee)} neto'} · quien canceló recupera ${usd(st.flakerRefund)}',
@@ -2100,7 +2198,7 @@ class _CloseTabState extends State<CloseTab> {
                         child: Row(
                           children: [
                             Avatar(
-                              entry.member.emoji,
+                              entry.member.name,
                               size: 32,
                               dim: entry.member.status == MStatus.invited || entry.member.status == MStatus.flaked,
                             ),
@@ -2127,7 +2225,7 @@ class _CloseTabState extends State<CloseTab> {
                             const SizedBox(width: 8),
                             Text(
                               entry.deposited == 0 ? '\$0.00' : '${entry.netDelta >= 0 ? '+' : ''}${usd(entry.netDelta)}',
-                              style: monoStyle.copyWith(
+                              style: tabularStyle.copyWith(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 13,
                                 color: entry.deposited == 0 ? textMuted : (entry.netDelta >= 0 ? yieldMint : statusDanger),
@@ -2166,7 +2264,7 @@ class _CloseTabState extends State<CloseTab> {
                             content: Text(
                               '• ${closingPreview.attendees} asistente(s) reciben ${usd(closingPreview.perAttendee)} USDC c/u (Gas \$0).\n'
                               '${closingPreview.pendingCheckIns > 0 ? '• ${closingPreview.pendingCheckIns} sin confirmar aplican como cancelación.\n' : ''}'
-                              '${pendingExpCount > 0 ? '• ⚠️ Tienes $pendingExpCount gasto(s) pendiente(s) que no se reembolsarán.' : '• Se retira todo de ${g.protocol} al instante.'}',
+                              '${pendingExpCount > 0 ? '• Tienes $pendingExpCount gasto(s) pendiente(s) que no se reembolsarán.' : '• Se retira todo de ${g.protocol} al instante.'}',
                             ),
                             actions: [
                               TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Volver')),
@@ -2176,7 +2274,7 @@ class _CloseTabState extends State<CloseTab> {
                         );
                         if (ok == true) {
                           final r = s.closeAndSettle(g);
-                          if (context.mounted) snack(context, '🎉 Bote cerrado: ${usd(r.perAttendee)} enviados a cada asistente');
+                          if (context.mounted) snack(context, 'Bote cerrado: ${usd(r.perAttendee)} enviados a cada asistente');
                         }
                       },
                 child: const Text('Cerrar plan y repartir'),
@@ -2197,7 +2295,7 @@ class _CloseTabState extends State<CloseTab> {
         ),
         Text(
           b,
-          style: monoStyle.copyWith(fontWeight: FontWeight.w700, fontSize: 13.5, color: c),
+          style: tabularStyle.copyWith(fontWeight: FontWeight.w700, fontSize: 13.5, color: c),
         ),
       ],
     ),
