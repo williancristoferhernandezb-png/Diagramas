@@ -1,4 +1,6 @@
 node_modules/
 .admin-wallet.json
+.botes-data.json
+.server-state.json
 .env
 *.log

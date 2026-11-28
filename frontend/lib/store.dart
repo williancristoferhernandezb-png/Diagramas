@@ -131,6 +131,7 @@ class Group {
 
   // ── Sincronización con el backend ──
   int? boteId; // id del bote en el servidor (null = no sincronizado)
+  String? bovedaPublicKey; // dirección Solana de la bóveda del bote
   SyncState syncState = SyncState.none;
   String? syncError;
   double? onchainVault; // saldo USDC leído del servidor
@@ -338,6 +339,7 @@ class AppStore extends ChangeNotifier {
     try {
       final res = await api.postJson('/api/bote/crear', {'nombre': g.name, 'depositoUsdc': g.quota, 'multaPct': (g.penalty * 100).round(), 'currency': g.currency});
       g.boteId = (res['boteId'] as num).toInt();
+      g.bovedaPublicKey = res['boveda'] as String?;
       g.syncState = SyncState.synced;
       backendStatus = BackendStatus.online;
     } on ApiException catch (e) {

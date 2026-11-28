@@ -169,6 +169,85 @@ if (process.env.USDC_MINT) {
 }
 
 // ═══════════════════════════════════════════
+//  PERSISTENCIA DE BOTES (archivo JSON)
+//  Guarda los botes en disco para que sobrevivan
+//  reinicios del servidor.
+// ═══════════════════════════════════════════
+const BOTES_FILE = path.join(__dirname, '.botes-data.json');
+const STATE_FILE = path.join(__dirname, '.server-state.json');
+
+// Persistir estado general (usdcMint, etc.)
+function saveServerState() {
+  try {
+    const data = {
+      usdcMint: serverState.usdcMint ? serverState.usdcMint.toBase58() : null,
+    };
+    fs.writeFileSync(STATE_FILE, JSON.stringify(data, null, 2));
+  } catch (err) {
+    logTx('err', `Error guardando estado: ${err.message}`);
+  }
+}
+
+function loadServerState() {
+  try {
+    if (!fs.existsSync(STATE_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(STATE_FILE, 'utf-8'));
+    if (raw.usdcMint && !serverState.usdcMint) {
+      serverState.usdcMint = new PublicKey(raw.usdcMint);
+      logTx('info', `USDC mint cargado de disco: ${raw.usdcMint}`);
+    }
+  } catch (err) {
+    logTx('err', `Error cargando estado: ${err.message}`);
+  }
+}
+
+// Cargar estado persistido (complementa las env vars)
+loadServerState();
+
+function saveBotes() {
+  try {
+    const data = serverState.botes.map(b => ({
+      id: b.id,
+      nombre: b.nombre,
+      depositoUsdc: b.depositoUsdc,
+      multaPct: b.multaPct,
+      currency: b.currency,
+      bovedaSecret: Array.from(b.boveda.secretKey),
+      bovedaPublicKey: b.bovedaPublicKey,
+      bovedaTokenAccount: b.bovedaTokenAccount,
+      estado: b.estado,
+      miembros: b.miembros,
+      createdAt: b.createdAt,
+      groupId: b.groupId || null,
+    }));
+    fs.writeFileSync(BOTES_FILE, JSON.stringify(data, null, 2));
+  } catch (err) {
+    logTx('err', `Error guardando botes: ${err.message}`);
+  }
+}
+
+function loadBotes() {
+  try {
+    if (!fs.existsSync(BOTES_FILE)) return [];
+    const raw = JSON.parse(fs.readFileSync(BOTES_FILE, 'utf-8'));
+    return raw.map(b => ({
+      ...b,
+      boveda: Keypair.fromSecretKey(Uint8Array.from(b.bovedaSecret)),
+      bovedaSecret: undefined, // no mantener en memoria
+    }));
+  } catch (err) {
+    logTx('err', `Error cargando botes: ${err.message}`);
+    return [];
+  }
+}
+
+// Cargar botes guardados al iniciar
+serverState.botes = loadBotes();
+if (serverState.botes.length > 0) {
+  logTx('info', `${serverState.botes.length} bote(s) cargados de disco`);
+}
+
+// ═══════════════════════════════════════════
 //  API: Status de conexión
 // ═══════════════════════════════════════════
 app.get('/api/status', async (req, res) => {
@@ -347,6 +426,7 @@ app.post('/api/setup/usdc', async (req, res) => {
     );
     serverState.usdcMint = usdcMint;
     logTx('tx', `USDC Mint creado: ${usdcMint.toBase58()}`);
+    saveServerState(); // Persistir usdcMint
 
     // Crear cuenta de token para el admin
     const adminTokenAccount = await getOrCreateAssociatedTokenAccount(
@@ -421,6 +501,7 @@ app.post('/api/setup', async (req, res) => {
       const usdcMint = await createMint(connection, admin, admin.publicKey, null, 6);
       serverState.usdcMint = usdcMint;
       logTx('tx', `USDC Mint: ${usdcMint.toBase58()}`);
+      saveServerState(); // Persistir usdcMint
 
       const adminTokenAccount = await getOrCreateAssociatedTokenAccount(
         connection, admin, usdcMint, admin.publicKey
@@ -510,6 +591,7 @@ app.post('/api/bote/crear', async (req, res) => {
     };
 
     serverState.botes.push(bote);
+    saveBotes(); // Persistir en disco
 
     res.json({
       success: true,
@@ -590,6 +672,7 @@ app.post('/api/bote/:id/depositar', async (req, res) => {
       cancelo: false,
       depositTx: depositSig,
     });
+    saveBotes(); // Persistir en disco
 
     res.json({
       success: true,
@@ -618,6 +701,7 @@ app.post('/api/bote/:id/checkin/:wallet', async (req, res) => {
 
   miembro.checkIn = true;
   logTx('info', `${miembro.nombre} hizo check-in en "${bote.nombre}"`);
+  saveBotes(); // Persistir en disco
   res.json({ success: true, nombre: miembro.nombre, checkIn: true });
 });
 
@@ -634,6 +718,7 @@ app.post('/api/bote/:id/cancelar/:wallet', async (req, res) => {
   miembro.cancelo = true;
   const multa = miembro.depositoUsdc * bote.multaPct / 100;
   logTx('warn', `${miembro.nombre} canceló · Multa: $${multa} USDC`);
+  saveBotes(); // Persistir en disco
   res.json({ success: true, nombre: miembro.nombre, cancelo: true, multa });
 });
 
@@ -685,6 +770,7 @@ app.post('/api/bote/:id/liquidar', async (req, res) => {
     }
 
     bote.estado = 'Liquidado';
+    saveBotes(); // Persistir en disco
     logTx('tx', `✅ Bote "${bote.nombre}" liquidado exitosamente`);
 
     res.json({ success: true, pagos, totalMultas, bonoPorPersona });

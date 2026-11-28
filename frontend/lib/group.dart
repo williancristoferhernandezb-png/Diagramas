@@ -511,7 +511,7 @@ class PotTab extends StatelessWidget {
                       width: double.infinity,
                       child: OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-                        onPressed: () => _showVaultInfo(context),
+                        onPressed: () => _showVaultInfo(context, g),
                         icon: const SolanaMark(size: 14),
                         label: const Text('Ver vault en Solana Explorer', style: TextStyle(fontSize: 13.5)),
                       ),
@@ -1121,19 +1121,25 @@ void _depositSheet(BuildContext context, Group g) {
   );
 }
 
-void _showVaultInfo(BuildContext context) {
+void _showVaultInfo(BuildContext context, Group g) {
   showDialog(
     context: context,
     builder: (c) {
+      // Usamos SolanaWeb para las TXs del vault general,
+      // pero mostramos el balance y dirección del GRUPO, no de la wallet admin.
       return FutureBuilder<Map<String, dynamic>>(
         future: SolanaWeb.getVaultInfo(),
         builder: (ctx, snap) {
           final data = snap.data;
           final loading = snap.connectionState != ConnectionState.done;
           final exists = data?['exists'] == true;
-          final address = data?['address'] as String? ?? '...';
-          final balanceSOL = (data?['balanceSOL'] as num?)?.toDouble() ?? 0;
-          final explorerUrl = data?['explorerUrl'] as String? ?? '';
+          // Dirección: preferir la bóveda del grupo, si no la del admin
+          final address = g.bovedaPublicKey ?? (data?['address'] as String? ?? '...');
+          // Balance on-chain del GRUPO (no de la wallet admin)
+          final balanceSOL = g.onchainVault ?? 0.0;
+          final explorerUrl = g.bovedaPublicKey != null
+              ? 'https://explorer.solana.com/address/${g.bovedaPublicKey}?cluster=devnet'
+              : (data?['explorerUrl'] as String? ?? '');
           final recentTxs = (data?['recentTxs'] as List?)?.cast<Map<String, dynamic>>() ?? [];
 
           return AlertDialog(
@@ -1200,11 +1206,16 @@ void _showVaultInfo(BuildContext context) {
                           ),
                           const SizedBox(height: 14),
                           const Text(
-                            'Balance del Vault',
+                            'Balance del Bote (grupo)',
                             style: TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600),
                           ),
                           const SizedBox(height: 4),
-                          Text('${balanceSOL.toStringAsFixed(6)} SOL', style: tabularStyle.copyWith(fontSize: 20, fontWeight: FontWeight.w700)),
+                          Text(
+                            g.currency == 'SOL'
+                                ? '${balanceSOL.toStringAsFixed(6)} SOL'
+                                : '\$${balanceSOL.toStringAsFixed(2)} USDC',
+                            style: tabularStyle.copyWith(fontSize: 20, fontWeight: FontWeight.w700),
+                          ),
                           const SizedBox(height: 14),
                           if (recentTxs.isNotEmpty) ...[
                             const Text(
