@@ -44,23 +44,18 @@ class ApiClient {
   final http.Client _client;
 
   ApiClient({String? baseUrl, this.timeout = const Duration(seconds: 8), http.Client? client})
-      : baseUrl = baseUrl ?? resolveApiBaseUrl(),
-        _client = client ?? http.Client();
+    : baseUrl = baseUrl ?? resolveApiBaseUrl(),
+      _client = client ?? http.Client();
 
   Uri _uri(String path) => Uri.parse('$baseUrl$path');
 
   Future<Map<String, dynamic>> getJson(String path, {Duration? timeout}) =>
       _send(() => _client.get(_uri(path), headers: {'Accept': 'application/json'}), timeout ?? this.timeout);
 
-  Future<Map<String, dynamic>> postJson(String path, [Map<String, dynamic> body = const {}, Duration? timeout]) =>
-      _send(
-        () => _client.post(
-          _uri(path),
-          headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
-          body: jsonEncode(body),
-        ),
-        timeout ?? this.timeout,
-      );
+  Future<Map<String, dynamic>> postJson(String path, [Map<String, dynamic> body = const {}, Duration? timeout]) => _send(
+    () => _client.post(_uri(path), headers: {'Content-Type': 'application/json', 'Accept': 'application/json'}, body: jsonEncode(body)),
+    timeout ?? this.timeout,
+  );
 
   Future<Map<String, dynamic>> _send(Future<http.Response> Function() call, Duration limit) async {
     http.Response res;

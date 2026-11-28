@@ -114,15 +114,31 @@ class _GroupScreenState extends State<GroupScreen> {
     final checkInAlert = g.settled == null && g.checkInOpen && mine == MStatus.paid ? 1 : 0;
     final splitView = MediaQuery.sizeOf(context).width >= 1024;
 
-    final titleWidget = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final titleWidget = Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        Text(
-          g.settled != null ? 'Código ${g.code} · Liquidado' : 'Código ${g.code} · ${formatCountdown(g.date)} · ${g.protocol}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w500),
+        GroupGlyph(g.kind, size: 32),
+        const SizedBox(width: 10),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                g.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, letterSpacing: -0.3),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                g.settled != null ? '${g.code} · Liquidado' : '${g.code} · ${formatCountdown(g.date)} · ${g.protocol}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w500, letterSpacing: -0.05),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -142,14 +158,14 @@ class _GroupScreenState extends State<GroupScreen> {
             margin: const EdgeInsets.only(right: 12),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: surface2,
+              color: Colors.white.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(99),
-              border: Border.all(color: borderStrong),
+              border: Border.all(color: borderSubtle),
             ),
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.bolt_rounded, size: 15, color: yieldMint),
+                Icon(Icons.bolt_rounded, size: 15, color: accentPrimary),
                 SizedBox(width: 4),
                 Text(
                   'Demo',
@@ -192,7 +208,7 @@ class _GroupScreenState extends State<GroupScreen> {
 
     if (splitView) {
       return Scaffold(
-        appBar: AppBar(title: titleWidget, actions: actions),
+        appBar: AppBar(title: titleWidget, centerTitle: false, actions: actions),
         body: ResponsiveCenter(
           maxWidth: 1240,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -250,20 +266,31 @@ class _GroupScreenState extends State<GroupScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: titleWidget,
+          centerTitle: false,
+          titleSpacing: 0,
           actions: actions,
           // control segmentado estilo iOS
           bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(48),
+            preferredSize: const Size.fromHeight(52),
             child: Container(
-              height: 36,
-              margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(color: surface1, borderRadius: BorderRadius.circular(10)),
+              height: 38,
+              margin: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: surface1,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: borderSubtle),
+              ),
               child: TabBar(
                 tabAlignment: TabAlignment.fill,
                 labelPadding: const EdgeInsets.symmetric(horizontal: 2),
                 indicatorSize: TabBarIndicatorSize.tab,
-                indicator: BoxDecoration(color: surface3, borderRadius: BorderRadius.circular(8)),
+                indicator: BoxDecoration(
+                  color: surface3,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: borderSubtle),
+                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 6, offset: const Offset(0, 2))],
+                ),
                 labelColor: textPrimary,
                 unselectedLabelColor: textSecondary,
                 tabs: [
@@ -296,16 +323,13 @@ class _GroupScreenState extends State<GroupScreen> {
             decoration: BoxDecoration(
               color: active ? surface3 : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: active ? borderStrong : Colors.transparent),
+              border: Border.all(color: active ? borderSubtle : Colors.transparent),
+              boxShadow: active ? [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 6, offset: const Offset(0, 2))] : null,
             ),
             child: CountLabel(
               label,
               badge,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                color: active ? textPrimary : textSecondary,
-              ),
+              style: TextStyle(fontSize: 13, fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? textPrimary : textSecondary),
             ),
           ),
         ),
@@ -385,22 +409,21 @@ class PotTab extends StatelessWidget {
           padding: const EdgeInsets.all(20),
           children: [
             OnchainVaultCard(g),
-            const SizedBox(height: 14),
             // Vault Hero Card
             Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), gradient: heroCardGradient),
+              padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(28),
+                gradient: heroCardGradient,
+                border: Border.all(color: borderSubtle),
+                boxShadow: [BoxShadow(color: solPurple.withValues(alpha: 0.10), blurRadius: 40, offset: const Offset(0, 16))],
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Expanded(
-                        child: Text(
-                          g.settled != null ? 'Total repartido del bote' : 'Total en el bote',
-                          style: const TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
-                        ),
-                      ),
+                      Expanded(child: Text(g.settled != null ? 'TOTAL REPARTIDO' : 'TOTAL EN EL BOTE', style: overlineStyle)),
                       _ProtocolPill(
                         protocol: g.protocol,
                         apy: g.apy,
@@ -409,7 +432,7 @@ class PotTab extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 12),
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
@@ -417,20 +440,31 @@ class PotTab extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.baseline,
                       textBaseline: TextBaseline.alphabetic,
                       children: [
-                        Text('\$$vaultWhole', style: tabularStyle.copyWith(fontSize: 38, fontWeight: FontWeight.w800, letterSpacing: -1.2)),
-                        Text(
-                          '.$vaultCents',
-                          style: tabularStyle.copyWith(fontSize: 22, fontWeight: FontWeight.w700, color: textSecondary),
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              const TextSpan(
+                                text: '\$',
+                                style: TextStyle(color: textSecondary),
+                              ),
+                              TextSpan(text: '$vaultWhole'),
+                              TextSpan(
+                                text: '.$vaultCents',
+                                style: const TextStyle(color: textMuted),
+                              ),
+                            ],
+                          ),
+                          style: heroNumberStyle,
                         ),
                         const SizedBox(width: 8),
                         const Text(
                           'USDC',
-                          style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
+                          style: TextStyle(color: textSecondary, fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: 0.2),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Text(
@@ -464,16 +498,8 @@ class PotTab extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: LinearProgressIndicator(
-                      minHeight: 5,
-                      value: g.members.isEmpty ? 0 : g.committed / g.members.length,
-                      color: yieldGreen,
-                      backgroundColor: Colors.white.withValues(alpha: 0.08),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
+                  GradientProgress(value: g.members.isEmpty ? 0 : g.committed / g.members.length),
+                  const SizedBox(height: 8),
                   Text(
                     '${g.committed} de ${g.members.length} cuotas de ${usd(g.quota, 0)} · ${days > 0 ? 'faltan $days días' : formatCountdown(g.date)}',
                     style: const TextStyle(color: textSecondary, fontSize: 12),
@@ -484,15 +510,10 @@ class PotTab extends StatelessWidget {
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: accentPrimary,
-                          side: BorderSide(color: accentPrimary.withValues(alpha: 0.3)),
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
+                        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
                         onPressed: () => _showVaultInfo(context),
-                        icon: const Icon(Icons.account_balance_rounded, size: 16),
-                        label: const Text('Ver Vault en Explorer', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                        icon: const SolanaMark(size: 14),
+                        label: const Text('Ver vault en Solana Explorer', style: TextStyle(fontSize: 13.5)),
                       ),
                     ),
                   ],
@@ -503,8 +524,12 @@ class PotTab extends StatelessWidget {
 
             // Escudo Anti-Cancelación Card
             Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: surface1, borderRadius: BorderRadius.circular(16)),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: surface1,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: borderSubtle),
+              ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -524,9 +549,12 @@ class PotTab extends StatelessWidget {
                         Row(
                           children: [
                             const Expanded(
-                              child: Text('Escudo Anti-Cancelación', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                              child: Text(
+                                'Escudo anti-cancelación',
+                                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, letterSpacing: -0.2),
+                              ),
                             ),
-                            Pill('${(g.penalty * 100).round()}% retención', g.penalties > 0 ? yieldMint : statusWarn),
+                            Pill('${(g.penalty * 100).round()}%', g.penalties > 0 ? yieldMint : statusWarn),
                           ],
                         ),
                         const SizedBox(height: 4),
@@ -535,7 +563,7 @@ class PotTab extends StatelessWidget {
                               ? 'Este bote no tiene retención por cancelación.'
                               : g.penalties > 0
                               ? 'Ya hay +${usd(g.penalties)} retenidos sumando al bote de los asistentes.'
-                              : 'Si alguien cancela, deja ${usd(penaltyAmt)} al bote (+${usd(bonusPerAtt)} extra para cada asistente).',
+                              : 'Si alguien cancela, deja ${usd(penaltyAmt)} en el bote y cada asistente recibe ${usd(bonusPerAtt)} extra.',
                           style: const TextStyle(color: textSecondary, fontSize: 12.5, height: 1.35),
                         ),
                       ],
@@ -560,7 +588,6 @@ class PotTab extends StatelessWidget {
               )
             else if (mine == MStatus.invited)
               FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: yieldMint, foregroundColor: Colors.white),
                 onPressed: () => _depositSheet(context, g),
                 icon: const Icon(Icons.bolt_rounded),
                 label: Text('Aportar mi cuota · ${usd(g.quota, 0)} USDC'),
@@ -798,10 +825,7 @@ class _ProtocolPill extends StatelessWidget {
                 '$protocol · ${(apy * 100).toStringAsFixed(1)}% anual',
                 style: tabularStyle.copyWith(color: yieldMint, fontSize: 11.5, fontWeight: FontWeight.w600),
               ),
-              if (onTap != null) ...[
-                const SizedBox(width: 3),
-                const Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: textSecondary),
-              ],
+              if (onTap != null) ...[const SizedBox(width: 3), const Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: textSecondary)],
             ],
           ),
         ),
@@ -935,7 +959,7 @@ void _depositSheet(BuildContext context, Group g) {
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     child: Row(
                       children: [
-                        const Icon(Icons.account_balance_wallet_rounded, color: Colors.purple),
+                        const Icon(Icons.account_balance_wallet_rounded, color: accentPrimary),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -970,10 +994,10 @@ void _depositSheet(BuildContext context, Group g) {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                          isUSDC
-                              ? 'Se enviarán ${g.quota.toStringAsFixed(2)} USDC desde tu wallet. ${s.walletProvider ?? "Phantom"} te pedirá confirmar.'
-                              : 'Se enviarán ${solCost.toStringAsFixed(4)} SOL desde tu wallet. ${s.walletProvider ?? "Phantom"} te pedirá confirmar.',
-                          style: const TextStyle(fontSize: 12, color: textSecondary),
+                        isUSDC
+                            ? 'Se enviarán ${g.quota.toStringAsFixed(2)} USDC desde tu wallet. ${s.walletProvider ?? "Phantom"} te pedirá confirmar.'
+                            : 'Se enviarán ${solCost.toStringAsFixed(4)} SOL desde tu wallet. ${s.walletProvider ?? "Phantom"} te pedirá confirmar.',
+                        style: const TextStyle(fontSize: 12, color: textSecondary),
                       ),
                     ),
                   ],
@@ -1008,10 +1032,7 @@ void _depositSheet(BuildContext context, Group g) {
             const SizedBox(height: 10),
             Row(
               children: [
-                Text(
-                  s.walletConnected ? 'Red: Solana Devnet' : 'Red: Solana',
-                  style: const TextStyle(color: textMuted, fontSize: 12),
-                ),
+                Text(s.walletConnected ? 'Red: Solana Devnet' : 'Red: Solana', style: const TextStyle(color: textMuted, fontSize: 12)),
                 const Spacer(),
                 Text(
                   s.walletConnected ? 'Gas: ~0.000005 SOL' : 'Sin frases semilla · Gas \$0',
@@ -1033,10 +1054,10 @@ void _depositSheet(BuildContext context, Group g) {
                   sending
                       ? 'Enviando transacción...'
                       : (s.walletConnected
-                          ? (isUSDC
-                              ? 'Enviar ${g.quota.toStringAsFixed(2)} USDC con ${s.walletProvider ?? "Phantom"}'
-                              : 'Enviar ${solCost.toStringAsFixed(4)} SOL con ${s.walletProvider ?? "Phantom"}')
-                          : (s.faceIdPay ? 'Confirmar ${usd(g.quota, 0)} con biometría' : 'Confirmar aporte · ${usd(g.quota, 0)}')),
+                            ? (isUSDC
+                                  ? 'Enviar ${g.quota.toStringAsFixed(2)} USDC con ${s.walletProvider ?? "Phantom"}'
+                                  : 'Enviar ${solCost.toStringAsFixed(4)} SOL con ${s.walletProvider ?? "Phantom"}')
+                            : (s.faceIdPay ? 'Confirmar ${usd(g.quota, 0)} con biometría' : 'Confirmar aporte · ${usd(g.quota, 0)}')),
                 ),
                 onPressed: sending || (method == 0 && short && !s.walletConnected)
                     ? null
@@ -1059,26 +1080,28 @@ void _depositSheet(BuildContext context, Group g) {
 
                             if (result['success'] == true) {
                               final txSig = result['signature'] as String?;
-                              s.deposit(g,
-                                  fromWallet: true,
-                                  solSpent: isUSDC ? null : solCost,
-                                  usdcSpent: isUSDC ? g.quota : null,
-                                  txSignature: txSig);
+                              s.deposit(
+                                g,
+                                fromWallet: true,
+                                solSpent: isUSDC ? null : solCost,
+                                usdcSpent: isUSDC ? g.quota : null,
+                                txSignature: txSig,
+                              );
                               await s.refreshWalletBalance();
                               if (c.mounted) Navigator.pop(c);
                               if (context.mounted) {
                                 final shortTx = txSig != null && txSig.length > 12 ? '${txSig.substring(0, 12)}...' : (txSig ?? '');
-                                snack(context, '✅ Aporte confirmado en Solana! TX: $shortTx');
+                                snack(context, 'Aporte confirmado en Solana · TX $shortTx');
                               }
                             } else {
                               set(() => sending = false);
                               if (context.mounted) {
-                                snack(context, '❌ ${result['error'] ?? 'Error en transacción'}');
+                                snack(context, 'No se pudo enviar: ${result['error'] ?? 'error en la transacción'}');
                               }
                             }
                           } catch (e) {
                             set(() => sending = false);
-                            if (context.mounted) snack(context, '❌ Error: $e');
+                            if (context.mounted) snack(context, 'Algo salió mal: $e');
                           }
                         } else {
                           // ── Modo DEMO ──
@@ -1086,7 +1109,7 @@ void _depositSheet(BuildContext context, Group g) {
                           if (method != 0) s.addFunds(g.quota);
                           s.deposit(g);
                           if (c.mounted) Navigator.pop(c);
-                          if (context.mounted) snack(context, '✅ Aporte confirmado. Ya está rindiendo en ${g.protocol}.');
+                          if (context.mounted) snack(context, 'Aporte confirmado. Ya está rindiendo en ${g.protocol}.');
                         }
                       },
               ),
@@ -1124,7 +1147,9 @@ void _showVaultInfo(BuildContext context) {
             content: SizedBox(
               width: 400,
               child: loading
-                  ? const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
+                  ? const Center(
+                      child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()),
+                    )
                   : Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1138,8 +1163,7 @@ void _showVaultInfo(BuildContext context) {
                           ),
                           child: Row(
                             children: [
-                              Icon(exists ? Icons.check_circle : Icons.error,
-                                  color: exists ? yieldMint : statusDanger, size: 18),
+                              Icon(exists ? Icons.check_circle : Icons.error, color: exists ? yieldMint : statusDanger, size: 18),
                               const SizedBox(width: 8),
                               Text(
                                 exists ? 'Vault activo en Solana Devnet' : 'Vault no encontrado',
@@ -1150,12 +1174,15 @@ void _showVaultInfo(BuildContext context) {
                         ),
                         if (exists) ...[
                           const SizedBox(height: 14),
-                          const Text('Dirección', style: TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600)),
+                          const Text(
+                            'Dirección',
+                            style: TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600),
+                          ),
                           const SizedBox(height: 4),
                           GestureDetector(
                             onTap: () {
                               Clipboard.setData(ClipboardData(text: address));
-                              snack(context, '📋 Dirección copiada');
+                              snack(context, 'Dirección copiada');
                             },
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -1172,29 +1199,40 @@ void _showVaultInfo(BuildContext context) {
                             ),
                           ),
                           const SizedBox(height: 14),
-                          const Text('Balance del Vault', style: TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600)),
+                          const Text(
+                            'Balance del Vault',
+                            style: TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600),
+                          ),
                           const SizedBox(height: 4),
                           Text('${balanceSOL.toStringAsFixed(6)} SOL', style: tabularStyle.copyWith(fontSize: 20, fontWeight: FontWeight.w700)),
                           const SizedBox(height: 14),
                           if (recentTxs.isNotEmpty) ...[
-                            const Text('Transacciones recientes', style: TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600)),
+                            const Text(
+                              'Transacciones recientes',
+                              style: TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600),
+                            ),
                             const SizedBox(height: 6),
-                            ...recentTxs.take(5).map((tx) => Padding(
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.receipt_long_rounded, size: 13, color: textSecondary),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      (tx['message'] as String?) ?? '',
-                                      style: const TextStyle(fontSize: 11, color: textSecondary),
-                                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                            ...recentTxs
+                                .take(5)
+                                .map(
+                                  (tx) => Padding(
+                                    padding: const EdgeInsets.only(bottom: 4),
+                                    child: Row(
+                                      children: [
+                                        const Icon(Icons.receipt_long_rounded, size: 13, color: textSecondary),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            (tx['message'] as String?) ?? '',
+                                            style: const TextStyle(fontSize: 11, color: textSecondary),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                ],
-                              ),
-                            )),
+                                ),
                           ],
                         ],
                       ],
@@ -1204,7 +1242,6 @@ void _showVaultInfo(BuildContext context) {
               TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cerrar')),
               if (exists)
                 FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: accentPrimary, foregroundColor: Colors.white),
                   onPressed: () => SolanaWeb.openUrl(explorerUrl),
                   icon: const Icon(Icons.open_in_new_rounded, size: 16),
                   label: const Text('Ver en Solana Explorer'),
@@ -1279,10 +1316,7 @@ void _confirmCancel(BuildContext context, Group g, String uid) {
             ],
           ),
           actions: [
-            TextButton(
-              onPressed: processing ? null : () => Navigator.pop(c),
-              child: const Text('Volver'),
-            ),
+            TextButton(onPressed: processing ? null : () => Navigator.pop(c), child: const Text('Volver')),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: statusDanger, foregroundColor: Colors.white),
               onPressed: processing
@@ -1294,17 +1328,9 @@ void _confirmCancel(BuildContext context, Group g, String uid) {
                         try {
                           Map<String, dynamic> result;
                           if (isUSDC) {
-                            result = await SolanaWeb.requestRefundUSDC(
-                              s.wallet,
-                              refundAmount,
-                              reason: 'Cancelación de ${g.name}',
-                            );
+                            result = await SolanaWeb.requestRefundUSDC(s.wallet, refundAmount, reason: 'Cancelación de ${g.name}');
                           } else {
-                            result = await SolanaWeb.requestRefund(
-                              s.wallet,
-                              solRefund,
-                              reason: 'Cancelación de ${g.name}',
-                            );
+                            result = await SolanaWeb.requestRefund(s.wallet, solRefund, reason: 'Cancelación de ${g.name}');
                           }
                           if (result['success'] == true) {
                             final txSig = result['signature'] as String?;
@@ -1313,20 +1339,23 @@ void _confirmCancel(BuildContext context, Group g, String uid) {
                             await s.refreshWalletBalance();
                             if (c.mounted) Navigator.pop(c);
                             if (context.mounted) {
-                              final amountLabel = isUSDC
-                                  ? '${refundAmount.toStringAsFixed(2)} USDC'
-                                  : '${solRefund.toStringAsFixed(4)} SOL';
-                              snack(context, '✅ Cancelación confirmada. Reembolso: $amountLabel · TX: ${txSig?.substring(0, 12)}...');
+                              if (err != null) {
+                                snack(context, err);
+                              } else {
+                                final amountLabel = isUSDC ? '${refundAmount.toStringAsFixed(2)} USDC' : '${solRefund.toStringAsFixed(4)} SOL';
+                                final txLabel = txSig == null ? '' : ' · TX ${txSig.length > 8 ? '${txSig.substring(0, 8)}…' : txSig}';
+                                snack(context, 'Cancelación confirmada. Reembolso de $amountLabel$txLabel');
+                              }
                             }
                           } else {
                             set(() => processing = false);
                             if (context.mounted) {
-                              snack(context, '❌ Error en reembolso: ${result['error'] ?? 'Error desconocido'}');
+                              snack(context, 'No se pudo reembolsar: ${result['error'] ?? 'error desconocido'}');
                             }
                           }
                         } catch (e) {
                           set(() => processing = false);
-                          if (context.mounted) snack(context, '❌ Error: $e');
+                          if (context.mounted) snack(context, 'Algo salió mal: $e');
                         }
                       } else {
                         // ── Modo DEMO ──
@@ -1372,13 +1401,13 @@ class VotesTab extends StatelessWidget {
                     child: Row(
                       children: [
                         const Expanded(
-                          child: Text('Votaciones rápidas (Pollar)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                          child: Text(
+                            'Votaciones rápidas (Pollar)',
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.3),
+                          ),
                         ),
                         FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 40),
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                          ),
+                          style: FilledButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
                           onPressed: () => _newPoll(context, g),
                           icon: const Icon(Icons.add_rounded, size: 18),
                           label: const Text('Nueva votación', style: TextStyle(fontSize: 13)),
@@ -1411,10 +1440,7 @@ class VotesTab extends StatelessWidget {
                     ),
                   )
                 else ...[
-                  if (openPolls.isNotEmpty) ...[
-                    _groupHeader('Abiertas', openPolls.length),
-                    for (final p in openPolls) _pollCard(context, s, p),
-                  ],
+                  if (openPolls.isNotEmpty) ...[_groupHeader('Abiertas', openPolls.length), for (final p in openPolls) _pollCard(context, s, p)],
                   if (closedPolls.isNotEmpty) ...[
                     _groupHeader('Cerradas', closedPolls.length),
                     for (final p in closedPolls) _pollCard(context, s, p),
@@ -1432,7 +1458,7 @@ class VotesTab extends StatelessWidget {
               heroTag: 'poll',
               onPressed: () => _newPoll(context, g),
               icon: const Icon(Icons.how_to_vote_rounded),
-              label: const Text('Nueva votación', style: TextStyle(fontWeight: FontWeight.w700)),
+              label: const Text('Nueva votación'),
             ),
           ),
       ],
@@ -1440,17 +1466,8 @@ class VotesTab extends StatelessWidget {
   }
 
   Widget _groupHeader(String title, int count) => Padding(
-    padding: const EdgeInsets.only(bottom: 8, top: 4),
-    child: Row(
-      children: [
-        Text(
-          title,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: textSecondary),
-        ),
-        const SizedBox(width: 6),
-        Pill('$count', textSecondary),
-      ],
-    ),
+    padding: const EdgeInsets.only(bottom: 10, top: 6, left: 4),
+    child: Text('${title.toUpperCase()}  ·  $count', style: overlineStyle),
   );
 
   Widget _pollCard(BuildContext context, AppStore s, Poll p) {
@@ -1470,7 +1487,7 @@ class VotesTab extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: Text(p.question, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                    child: Text(p.question, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
                   ),
                   const SizedBox(width: 10),
                   if (p.closed)
@@ -1560,7 +1577,10 @@ class VotesTab extends StatelessWidget {
     final mine = o.voters.contains(AppStore.me);
     final win = p.closed && p.maxVotes > 0 && o.voters.length == p.maxVotes;
     final dimmed = p.closed && !win;
-    final voterMembers = [for (final id in o.voters) if (g.maybeMember(id) != null) g.maybeMember(id)!];
+    final voterMembers = [
+      for (final id in o.voters)
+        if (g.maybeMember(id) != null) g.maybeMember(id)!,
+    ];
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -1604,7 +1624,13 @@ class VotesTab extends StatelessWidget {
                           duration: const Duration(milliseconds: 380),
                           curve: Curves.easeOutCubic,
                           width: box.maxWidth * frac,
-                          color: (win ? yieldGreen : accentPrimary).withValues(alpha: 0.24),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: win
+                                  ? [solGreen.withValues(alpha: 0.30), solGreen.withValues(alpha: 0.18)]
+                                  : [solPurple.withValues(alpha: 0.34), const Color(0xFF6E7CFF).withValues(alpha: 0.22)],
+                            ),
+                          ),
                         ),
                       ),
                       Padding(
@@ -1626,15 +1652,11 @@ class VotesTab extends StatelessWidget {
                                 ),
                               ),
                             Expanded(
-                              child: Text(
-                                o.text,
-                                style: TextStyle(fontSize: 13.5, fontWeight: (mine || win) ? FontWeight.w600 : FontWeight.w500),
-                              ),
+                              child: Text(o.text, style: TextStyle(fontSize: 13.5, fontWeight: (mine || win) ? FontWeight.w600 : FontWeight.w500)),
                             ),
                             if (voterMembers.isNotEmpty) ...[
                               const SizedBox(width: 6),
-                              for (final m in voterMembers.take(3))
-                                Padding(padding: const EdgeInsets.only(left: 2), child: Avatar(m.name, size: 19)),
+                              for (final m in voterMembers.take(3)) Padding(padding: const EdgeInsets.only(left: 2), child: Avatar(m.name, size: 19)),
                             ],
                             if (p.total > 0) ...[
                               const SizedBox(width: 8),
@@ -1783,9 +1805,9 @@ class _ExpensesTabState extends State<ExpensesTab> {
   static const cats = {
     'Alojamiento': (Icons.hotel_rounded, systemIndigo),
     'Comida': (Icons.restaurant_rounded, statusWarn),
-    'Transporte': (Icons.local_taxi_rounded, accentPrimary),
+    'Transporte': (Icons.local_taxi_rounded, statusInfo),
     'Actividad': (Icons.confirmation_number_rounded, systemPink),
-    'Otro': (Icons.receipt_long_rounded, Color(0xFF8E8E93)),
+    'Otro': (Icons.receipt_long_rounded, textSecondary),
   };
 
   @override
@@ -1852,7 +1874,10 @@ class _ExpensesTabState extends State<ExpensesTab> {
                             children: [
                               const Text('Reembolsado del bote', style: TextStyle(color: textSecondary, fontSize: 12.5)),
                               const SizedBox(height: 2),
-                              Text(usd(g.spent), style: tabularStyle.copyWith(fontSize: 22, fontWeight: FontWeight.w800)),
+                              Text(
+                                usd(g.spent),
+                                style: tabularStyle.copyWith(fontFamily: fontDisplay, fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.6),
+                              ),
                             ],
                           ),
                         ),
@@ -1860,11 +1885,11 @@ class _ExpensesTabState extends State<ExpensesTab> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
-                              const Text('Quórum de aprobación', style: TextStyle(color: textSecondary, fontSize: 12.5)),
+                              const Text('Se aprueba con', style: TextStyle(color: textSecondary, fontSize: 12.5)),
                               const SizedBox(height: 2),
                               Text(
                                 '${g.needed} de ${g.committed} votos',
-                                style: tabularStyle.copyWith(fontSize: 18, fontWeight: FontWeight.w800, color: yieldMint),
+                                style: tabularStyle.copyWith(fontFamily: fontDisplay, fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.6),
                               ),
                             ],
                           ),
@@ -1921,11 +1946,11 @@ class _ExpensesTabState extends State<ExpensesTab> {
             bottom: 20,
             child: FloatingActionButton.extended(
               heroTag: 'exp',
-              backgroundColor: canSubmit ? accentPrimary : surface3,
-              foregroundColor: canSubmit ? Colors.white : textMuted,
+              backgroundColor: canSubmit ? null : surface3,
+              foregroundColor: canSubmit ? null : textMuted,
               onPressed: canSubmit ? () => _newExpense(context, g) : () => snack(context, 'Primero aporta tu cuota para pedir reembolsos'),
               icon: const Icon(Icons.receipt_long_rounded),
-              label: const Text('Subir recibo', style: TextStyle(fontWeight: FontWeight.w700)),
+              label: const Text('Subir recibo'),
             ),
           ),
       ],
@@ -1961,10 +1986,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
                       children: [
                         Text(e.desc, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                         const SizedBox(height: 2),
-                        Text(
-                          'Pagó ${payer?.name ?? 'Integrante'} · ${e.category}',
-                          style: const TextStyle(color: textSecondary, fontSize: 12),
-                        ),
+                        Text('Pagó ${payer?.name ?? 'Integrante'} · ${e.category}', style: const TextStyle(color: textSecondary, fontSize: 12)),
                       ],
                     ),
                   ),
@@ -1988,29 +2010,23 @@ class _ExpensesTabState extends State<ExpensesTab> {
                     child: Text(
                       e.status == EStatus.paid
                           ? 'Reembolso instantáneo · Gas \$0'
-                          : 'Aprobación: ${e.yes.length}/${g.needed}${e.no.isNotEmpty ? ' · ${e.no.length} no' : ''}',
+                          : '${e.yes.length} de ${g.needed} aprobaciones${e.no.isNotEmpty ? ' · ${e.no.length} en contra' : ''}',
                       style: tabularStyle.copyWith(color: textSecondary, fontSize: 12),
                     ),
                   ),
                   for (final id in e.yes.take(4))
-                    if (g.maybeMember(id) != null)
-                      Padding(padding: const EdgeInsets.only(left: 2), child: Avatar(g.maybeMember(id)!.name, size: 20)),
+                    if (g.maybeMember(id) != null) Padding(padding: const EdgeInsets.only(left: 2), child: Avatar(g.maybeMember(id)!.name, size: 20)),
                 ],
               ),
               const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: LinearProgressIndicator(
-                  minHeight: 5,
-                  value: e.status == EStatus.paid ? 1 : quorumFrac,
-                  color: e.status == EStatus.rejected ? statusDanger : yieldMint,
-                  backgroundColor: borderSubtle,
-                ),
-              ),
-              if (vaultInsufficient) ...[
-                const SizedBox(height: 8),
-                Pill('Aprobado, pero faltan ${usd(e.amount - g.vault)} en el bote', statusWarn),
-              ],
+              if (e.status == EStatus.rejected)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: const LinearProgressIndicator(minHeight: 5, value: 1, color: statusDanger, backgroundColor: borderSubtle),
+                )
+              else
+                GradientProgress(value: e.status == EStatus.paid ? 1 : quorumFrac),
+              if (vaultInsufficient) ...[const SizedBox(height: 8), Pill('Aprobado, pero faltan ${usd(e.amount - g.vault)} en el bote', statusWarn)],
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
@@ -2037,46 +2053,51 @@ class _ExpensesTabState extends State<ExpensesTab> {
                         ),
                     ],
                   ),
-                  if (e.status == EStatus.pending && canVote && e.payerId != AppStore.me)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 34),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            side: BorderSide(color: e.no.contains(AppStore.me) ? statusDanger : borderStrong),
-                            foregroundColor: e.no.contains(AppStore.me) ? statusDanger : textSecondary,
-                          ),
-                          onPressed: () => s.voteExpense(g, e, false),
-                          child: const Text('Rechazar', style: TextStyle(fontSize: 12)),
-                        ),
-                        const SizedBox(width: 6),
-                        FilledButton(
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 34),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            backgroundColor: e.yes.contains(AppStore.me) ? yieldMint : accentPrimary,
-                            foregroundColor: Colors.white,
-                          ),
-                          onPressed: () {
-                            s.voteExpense(g, e, true);
-                            if (e.status == EStatus.paid) snack(context, 'Reembolsados ${usd(e.amount)} USDC a ${payer?.name ?? ''}');
-                          },
-                          child: Text(e.yes.contains(AppStore.me) ? 'Aprobado' : 'Aprobar', style: const TextStyle(fontSize: 12)),
-                        ),
-                      ],
-                    )
-                  else if (e.status == EStatus.pending && g.settled == null)
+                  if (!(e.status == EStatus.pending && canVote && e.payerId != AppStore.me) && e.status == EStatus.pending && g.settled == null)
                     TextButton(
                       onPressed: () {
                         s.approveExpenseDemo(g, e);
                         if (e.status == EStatus.paid) snack(context, 'Reembolsados ${usd(e.amount)} USDC (Gas \$0)');
                       },
-                      child: const Text('Simular aprobación', style: TextStyle(color: yieldMint, fontSize: 12)),
+                      child: const Text('Simular aprobación', style: TextStyle(color: yieldMint, fontSize: 13)),
                     ),
                 ],
               ),
+              if (e.status == EStatus.pending && canVote && e.payerId != AppStore.me) ...[
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 46),
+                          foregroundColor: e.no.contains(AppStore.me) ? statusDanger : textPrimary,
+                          side: BorderSide(color: e.no.contains(AppStore.me) ? statusDanger.withValues(alpha: 0.5) : borderSubtle),
+                        ),
+                        onPressed: () => s.voteExpense(g, e, false),
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        label: Text(e.no.contains(AppStore.me) ? 'Rechazado' : 'Rechazar'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 46),
+                          backgroundColor: e.yes.contains(AppStore.me) ? solGreen : textPrimary,
+                          foregroundColor: bgCanvas,
+                        ),
+                        onPressed: () {
+                          s.voteExpense(g, e, true);
+                          if (e.status == EStatus.paid) snack(context, 'Reembolsados ${usd(e.amount)} USDC a ${payer?.name ?? ''}');
+                        },
+                        icon: Icon(e.yes.contains(AppStore.me) ? Icons.check_circle_rounded : Icons.check_rounded, size: 18),
+                        label: Text(e.yes.contains(AppStore.me) ? 'Aprobado' : 'Aprobar'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -2150,10 +2171,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
                   children: [
                     const Text('Aprobaciones', style: TextStyle(color: textSecondary, fontSize: 12.5)),
                     const Spacer(),
-                    Text(
-                      '${e.yes.length} de ${g.needed} requeridas',
-                      style: tabularStyle.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600),
-                    ),
+                    Text('${e.yes.length} de ${g.needed} requeridas', style: tabularStyle.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600)),
                   ],
                 ),
               ],
@@ -2326,7 +2344,7 @@ class _CloseTabState extends State<CloseTab> {
                           const Icon(Icons.place_outlined, color: yieldMint, size: 20),
                           const SizedBox(width: 8),
                           const Expanded(
-                            child: Text('1. Confirmar asistencia', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                            child: Text('1. Confirmar asistencia', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
                           ),
                           if (g.checkInOpen) Pill('$attendedCount/${g.committed + g.by(MStatus.flaked).length} check-in', statusInfo),
                         ],
@@ -2351,7 +2369,6 @@ class _CloseTabState extends State<CloseTab> {
                           SizedBox(
                             width: double.infinity,
                             child: FilledButton.icon(
-                              style: FilledButton.styleFrom(backgroundColor: yieldMint, foregroundColor: Colors.white),
                               onPressed: () async {
                                 if (!s.faceIdPay || await biometric(context, 'Confirmar ubicación y asistencia')) {
                                   s.checkIn(g, AppStore.me);
@@ -2371,7 +2388,7 @@ class _CloseTabState extends State<CloseTab> {
                           children: [
                             const Text(
                               'Lista de asistentes',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: textSecondary),
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: textSecondary, letterSpacing: -0.05),
                             ),
                             const Spacer(),
                             if (g.by(MStatus.paid).isNotEmpty)
@@ -2499,7 +2516,7 @@ class _CloseTabState extends State<CloseTab> {
                         Expanded(
                           child: Text(
                             g.settled == null ? '2. Estimación del reparto por asistente' : 'Resumen del reparto por asistente',
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.3),
                           ),
                         ),
                         if (g.settled == null && g.checkInOpen && st.pendingCheckIns > 0)
@@ -2538,10 +2555,16 @@ class _CloseTabState extends State<CloseTab> {
                           const SizedBox(height: 2),
                           Text(
                             usd(st.perAttendee),
-                            style: tabularStyle.copyWith(color: yieldMint, fontSize: 30, fontWeight: FontWeight.w800),
+                            style: tabularStyle.copyWith(
+                              color: yieldMint,
+                              fontFamily: fontDisplay,
+                              fontSize: 40,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -1.2,
+                            ),
                           ),
                           Text(
-                            '${st.netPerAttendee >= 0 ? '+${usd(st.netPerAttendee)} vs. cuota' : '${usd(st.netPerAttendee)} neto'} · quien canceló recupera ${usd(st.flakerRefund)}',
+                            '${st.netPerAttendee >= 0 ? '+${usd(st.netPerAttendee)} vs. cuota' : '${usd(st.netPerAttendee)} neto'}${st.flakers > 0 ? ' · quien canceló recupera ${usd(st.flakerRefund)}' : ''}',
                             style: tabularStyle.copyWith(color: textSecondary, fontSize: 12),
                           ),
                         ],
@@ -2567,11 +2590,7 @@ class _CloseTabState extends State<CloseTab> {
                         padding: const EdgeInsets.only(bottom: 10),
                         child: Row(
                           children: [
-                            Avatar(
-                              entry.member.name,
-                              size: 32,
-                              dim: entry.member.status == MStatus.invited || entry.member.status == MStatus.flaked,
-                            ),
+                            Avatar(entry.member.name, size: 32, dim: entry.member.status == MStatus.invited || entry.member.status == MStatus.flaked),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Column(
@@ -2670,13 +2689,11 @@ class _CloseTabState extends State<CloseTab> {
                                 await s.refreshWalletBalance();
                                 if (context.mounted) {
                                   final shortTx = txSig != null && txSig.length > 12 ? '${txSig.substring(0, 12)}…' : (txSig ?? '');
-                                  final amountLabel = isUSDC
-                                      ? '${payoutUsdc.toStringAsFixed(2)} USDC'
-                                      : '${settledAmount.toStringAsFixed(4)} SOL';
-                                  snack(context, '✅ Bote liquidado: ${usd(r.perAttendee)} ($amountLabel) · TX: $shortTx');
+                                  final amountLabel = isUSDC ? '${payoutUsdc.toStringAsFixed(2)} USDC' : '${settledAmount.toStringAsFixed(4)} SOL';
+                                  snack(context, 'Bote liquidado: ${usd(r.perAttendee)} ($amountLabel) · TX $shortTx');
                                 }
                               } else if (context.mounted) {
-                                snack(context, '❌ Error al liquidar en Solana: ${res['error'] ?? 'Error desconocido'}');
+                                snack(context, 'No se pudo liquidar en Solana: ${res['error'] ?? 'error desconocido'}');
                               }
                             } else {
                               final r = s.closeAndSettle(g);

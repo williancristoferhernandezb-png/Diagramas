@@ -12,22 +12,25 @@ class BootScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return const Scaffold(
       backgroundColor: bgCanvas,
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: const [
-            SizedBox(
-              width: 28,
-              height: 28,
-              child: CircularProgressIndicator(strokeWidth: 2.5, color: accentPrimary),
-            ),
-            SizedBox(height: 18),
-            Text('SplitYield', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
-            SizedBox(height: 6),
-            Text('Conectando con el servidor…', style: TextStyle(color: textSecondary, fontSize: 13)),
-          ],
+      body: AmbientGlow(
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              BrandMark(size: 64),
+              SizedBox(height: 22),
+              Text(
+                'SplitYield',
+                style: TextStyle(fontFamily: fontDisplay, fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.6),
+              ),
+              SizedBox(height: 28),
+              SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: textSecondary)),
+              SizedBox(height: 12),
+              Text('Conectando…', style: TextStyle(color: textMuted, fontSize: 13)),
+            ],
+          ),
         ),
       ),
     );
@@ -46,8 +49,7 @@ class SkeletonBox extends StatefulWidget {
 }
 
 class _SkeletonBoxState extends State<SkeletonBox> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))
-    ..repeat(reverse: true);
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
 
   @override
   void dispose() {
@@ -80,16 +82,12 @@ class VaultSkeleton extends StatelessWidget {
     return const Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
-      children: [
-        SkeletonBox(width: 120, height: 24),
-        SizedBox(height: 8),
-        SkeletonBox(width: 180, height: 12, radius: 6),
-      ],
+      children: [SkeletonBox(width: 120, height: 24), SizedBox(height: 8), SkeletonBox(width: 180, height: 12, radius: 6)],
     );
   }
 }
 
-/// Banner que avisa cuando el backend no responde, con reintento.
+/// Aviso discreto cuando el backend no responde, con reintento.
 /// No aparece mientras el backend está online o en el arranque.
 class BackendBanner extends StatelessWidget {
   const BackendBanner({super.key});
@@ -99,34 +97,52 @@ class BackendBanner extends StatelessWidget {
     final s = Store.of(context);
     final offline = s.backendStatus == BackendStatus.offline;
     final checking = s.backendStatus == BackendStatus.checking && s.bootDone;
-    if (!offline && !checking) return const SizedBox.shrink();
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: statusWarn.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: statusWarn.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.cloud_off_rounded, size: 18, color: statusWarn),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              checking ? 'Reconectando con el servidor…' : 'Sin conexión. Mostramos datos locales.',
-              style: const TextStyle(fontSize: 13, color: textPrimary),
+    return AnimatedSize(
+      duration: motionBase,
+      curve: motionCurve,
+      alignment: Alignment.topCenter,
+      child: !offline && !checking
+          ? const SizedBox(width: double.infinity)
+          : Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.04),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: borderSubtle),
+              ),
+              child: Row(
+                children: [
+                  if (checking)
+                    const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.6, color: textSecondary))
+                  else
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: statusWarn,
+                        shape: BoxShape.circle,
+                        boxShadow: [BoxShadow(color: statusWarn.withValues(alpha: 0.5), blurRadius: 6)],
+                      ),
+                    ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      checking ? 'Reconectando con el servidor…' : 'Modo sin conexión · datos locales',
+                      style: const TextStyle(fontSize: 13, color: textSecondary, letterSpacing: -0.1),
+                    ),
+                  ),
+                  SizedBox(
+                    height: 36,
+                    child: TextButton(
+                      onPressed: offline ? () => s.checkBackend() : null,
+                      child: const Text('Reintentar', style: TextStyle(fontSize: 13.5)),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          if (offline)
-            TextButton(
-              onPressed: () => s.checkBackend(),
-              style: TextButton.styleFrom(foregroundColor: statusWarn, padding: const EdgeInsets.symmetric(horizontal: 8)),
-              child: const Text('Reintentar', style: TextStyle(fontWeight: FontWeight.w700)),
-            ),
-        ],
-      ),
     );
   }
 }
@@ -147,10 +163,7 @@ class SyncChip extends StatelessWidget {
       case SyncState.failed:
         return Tooltip(
           message: g.syncError ?? 'No se pudo sincronizar',
-          child: GestureDetector(
-            onTap: () => Store.of(context).syncGroupToBackend(g),
-            child: const Pill('Sin sincronizar · reintentar', statusWarn),
-          ),
+          child: GestureDetector(onTap: () => Store.of(context).syncGroupToBackend(g), child: const Pill('Sin sincronizar · reintentar', statusWarn)),
         );
     }
   }
@@ -165,6 +178,9 @@ class OnchainVaultCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = Store.of(context);
     final localLabel = 'Saldo local: ${usd(g.vault)}';
+
+    // Bote local que nunca intentó sincronizar (p. ej. los de la demo): nada que mostrar.
+    if (g.boteId == null && g.syncState == SyncState.none) return const SizedBox.shrink();
 
     // Aún no existe en el servidor.
     if (g.boteId == null) {
@@ -206,7 +222,13 @@ class OnchainVaultCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Saldo on-chain', style: const TextStyle(color: textSecondary, fontSize: 12)),
+                const Row(
+                  children: [
+                    SolanaMark(size: 11),
+                    SizedBox(width: 6),
+                    Text('Saldo on-chain', style: TextStyle(color: textSecondary, fontSize: 12.5)),
+                  ],
+                ),
                 const SizedBox(height: 2),
                 Text(usd(onchain), style: tabularStyle.copyWith(fontSize: 20, fontWeight: FontWeight.w800)),
               ],
@@ -231,10 +253,11 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: surface1,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: borderSubtle),
       ),
       child: child,
@@ -256,7 +279,9 @@ class _Message extends StatelessWidget {
       children: [
         Icon(icon, size: 18, color: color),
         const SizedBox(width: 10),
-        Expanded(child: Text(text, style: const TextStyle(fontSize: 13, color: textSecondary))),
+        Expanded(
+          child: Text(text, style: const TextStyle(fontSize: 13, color: textSecondary)),
+        ),
         TextButton(
           onPressed: onAction,
           style: TextButton.styleFrom(foregroundColor: color, padding: const EdgeInsets.symmetric(horizontal: 8)),
