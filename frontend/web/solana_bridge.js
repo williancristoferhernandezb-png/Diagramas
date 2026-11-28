@@ -532,12 +532,14 @@
   // Requiere que el vault ya haya creado el USDC mint y el usuario tenga tokens.
   window.solanaSendUSDC = async function(toAddress, usdcAmount, groupName) {
     try {
+      console.log('[USDC] Iniciando envío:', { toAddress, usdcAmount, groupName });
       const resolved = resolveProvider();
       const sol = resolved?.provider;
       if (!sol || !sol.isConnected) return json({ success: false, error: 'Wallet no conectada' });
 
       let web3 = window.solanaWeb3;
       if (!web3) {
+        // Cargar Buffer polyfill si no existe
         if (!window.Buffer) {
           try {
             await new Promise((resolve, reject) => {
@@ -550,10 +552,10 @@
                 }
                 resolve();
               };
-              s.onerror = reject;
+              s.onerror = () => resolve(); // no fallar si Buffer no carga
               document.head.appendChild(s);
             });
-          } catch (e) {}
+          } catch (e) { console.warn('[USDC] Buffer polyfill no cargó:', e); }
         }
         await new Promise((resolve, reject) => {
           const s = document.createElement('script');
@@ -567,9 +569,11 @@
       if (!web3) return json({ success: false, error: '@solana/web3.js no disponible' });
 
       // Obtener el mint USDC y la token account del vault desde el backend
+      console.log('[USDC] Obteniendo info del vault desde:', backendBase());
       const infoResp = await fetch(backendBase() + '/api/vault/usdc-info');
-      if (!infoResp.ok) return json({ success: false, error: 'No se pudo obtener info USDC del vault' });
+      if (!infoResp.ok) return json({ success: false, error: 'No se pudo obtener info USDC del vault (HTTP ' + infoResp.status + ')' });
       const info = await infoResp.json();
+      console.log('[USDC] Info vault:', info);
       if (!info.usdcMint) return json({ success: false, error: 'USDC mint no configurado en el vault. Ejecuta /api/setup/usdc primero.' });
 
       const mintPubkey = new web3.PublicKey(info.usdcMint);
@@ -577,10 +581,9 @@
       const toPubkey = new web3.PublicKey(toAddress);
       const amount = Math.round(usdcAmount * 1_000_000); // 6 decimales
 
-      // Obtener/crear Associated Token Accounts
-      // Usamos las instrucciones SPL Token manualmente vía transferencia directa
       const TOKEN_PROGRAM_ID = new web3.PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
       const ASSOCIATED_TOKEN_PROGRAM_ID = new web3.PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
+      const SYSVAR_RENT_PUBKEY = new web3.PublicKey('SysvarRent111111111111111111111111111111111');
 
       // Derivar ATAs
       function deriveATA(owner, mint) {
@@ -592,6 +595,13 @@
 
       const fromATA = deriveATA(fromPubkey, mintPubkey);
       const toATA = deriveATA(toPubkey, mintPubkey);
+
+      console.log('[USDC] fromPubkey:', fromPubkey.toString());
+      console.log('[USDC] toPubkey:', toPubkey.toString());
+      console.log('[USDC] fromATA:', fromATA.toString());
+      console.log('[USDC] toATA:', toATA.toString());
+      console.log('[USDC] mint:', mintPubkey.toString());
+      console.log('[USDC] amount (raw):', amount);
 
       let connection = new web3.Connection(RPC_URLS[0], 'confirmed');
       let latest;
@@ -607,33 +617,45 @@
 
       const tx = new web3.Transaction();
 
+      // Verificar si la ATA origen (fromATA) existe
+      const fromATAInfo = await connection.getAccountInfo(fromATA);
+      if (!fromATAInfo) {
+        console.error('[USDC] ¡La ATA origen NO existe! El usuario no tiene tokens USDC de este mint.');
+        return json({ success: false, error: 'No tienes tokens USDC de este mint. Pide tokens de prueba primero.' });
+      }
+      console.log('[USDC] ATA origen existe ✓');
+
       // Verificar si la ATA destino existe; si no, crear instrucción para crearla
       const toATAInfo = await connection.getAccountInfo(toATA);
       if (!toATAInfo) {
-        // createAssociatedTokenAccountInstruction manual
+        console.log('[USDC] ATA destino no existe, creando instrucción...');
+        // createAssociatedTokenAccountInstruction — necesita 7 keys
         const keys = [
-          { pubkey: fromPubkey, isSigner: true, isWritable: true },   // payer
-          { pubkey: toATA, isSigner: false, isWritable: true },        // ata
-          { pubkey: toPubkey, isSigner: false, isWritable: false },    // owner
-          { pubkey: mintPubkey, isSigner: false, isWritable: false },  // mint
-          { pubkey: web3.SystemProgram.programId, isSigner: false, isWritable: false },
-          { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+          { pubkey: fromPubkey, isSigner: true, isWritable: true },            // payer
+          { pubkey: toATA, isSigner: false, isWritable: true },                 // ata a crear
+          { pubkey: toPubkey, isSigner: false, isWritable: false },             // owner de la ata
+          { pubkey: mintPubkey, isSigner: false, isWritable: false },           // mint
+          { pubkey: web3.SystemProgram.programId, isSigner: false, isWritable: false }, // system program
+          { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },     // token program
+          { pubkey: SYSVAR_RENT_PUBKEY, isSigner: false, isWritable: false },   // rent sysvar
         ];
         tx.add(new web3.TransactionInstruction({
           keys,
           programId: ASSOCIATED_TOKEN_PROGRAM_ID,
-          data: Buffer.alloc(0),
+          data: new Uint8Array(0),
         }));
+      } else {
+        console.log('[USDC] ATA destino existe ✓');
       }
 
       // SPL Token transfer instruction (data = [3, ...u64 amount LE])
-      const transferData = Buffer.alloc(9);
-      transferData.writeUInt8(3, 0); // Transfer instruction index
-      // Escribir amount como u64 little-endian
-      const lo = amount & 0xffffffff;
-      const hi = Math.floor(amount / 0x100000000) & 0xffffffff;
-      transferData.writeUInt32LE(lo, 1);
-      transferData.writeUInt32LE(hi, 5);
+      // Usamos Uint8Array + DataView para evitar depender de Buffer
+      const transferData = new Uint8Array(9);
+      transferData[0] = 3; // Transfer instruction index
+      const view = new DataView(transferData.buffer);
+      // Escribir amount como u64 little-endian (2 × uint32)
+      view.setUint32(1, amount & 0xffffffff, true);        // low 32 bits
+      view.setUint32(5, Math.floor(amount / 0x100000000) & 0xffffffff, true); // high 32 bits
 
       tx.add(new web3.TransactionInstruction({
         keys: [
@@ -648,14 +670,18 @@
       tx.recentBlockhash = latest.blockhash;
       tx.feePayer = fromPubkey;
 
+      console.log('[USDC] Enviando transacción a Phantom para firmar...');
       const sent = await sol.signAndSendTransaction(tx);
       const signature = sent?.signature || sent;
+      console.log('[USDC] TX firmada, esperando confirmación:', signature);
 
       await connection.confirmTransaction({
         signature: signature,
         blockhash: latest.blockhash,
         lastValidBlockHeight: latest.lastValidBlockHeight,
       }, 'confirmed');
+
+      console.log('[USDC] ✅ TX confirmada:', signature);
 
       // Notificar al backend
       postBackend('/api/vault/record-deposit', {
@@ -675,7 +701,21 @@
         to: toAddress,
       });
     } catch (e) {
-      return json({ success: false, error: e.message || 'Error al enviar USDC' });
+      console.error('[USDC] sendUSDC error completo:', e);
+      let msg;
+      if (e && typeof e === 'object') {
+        // Phantom a veces devuelve {code: 4001, message: "User rejected..."}
+        if (e.code === 4001) {
+          msg = 'Transacción rechazada por el usuario';
+        } else if (e.message) {
+          msg = e.message;
+        } else {
+          try { msg = JSON.stringify(e); } catch(_) { msg = e.toString(); }
+        }
+      } else {
+        msg = String(e);
+      }
+      return json({ success: false, error: msg });
     }
   };
 

@@ -1110,9 +1110,10 @@ void _depositSheet(BuildContext context, Group g) {
                                 snack(context, 'No se pudo enviar: ${result['error'] ?? 'error en la transacción'}');
                               }
                             }
-                          } catch (e) {
+                          } catch (e, st) {
                             set(() => sending = false);
-                            if (context.mounted) snack(context, 'Algo salió mal: $e');
+                            debugPrint('Error en transacción: $e\n$st');
+                            if (context.mounted) snack(context, 'Error: $e');
                           }
                         } else {
                           // ── Modo DEMO ──
