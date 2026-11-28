@@ -1,0 +1,110 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:splityield/home.dart';
+import 'package:splityield/main.dart';
+import 'package:splityield/store.dart';
+
+void main() {
+  test('reparto: multas y rendimiento van a los asistentes', () {
+    final s = AppStore()
+      ..login('Correo')
+      ..finishProfile('Ana', '🦊');
+    final g = s.groups.first; // Tulum: 4 pagaron (incluido yo), 1 invitado, cuota 100, multa 50%
+    g.yieldEarned = 10;
+    final b0 = s.balance;
+    s.cancel(g, g.members[1].id); // Ana cancela: deja 50
+    expect(g.penalties, 50);
+    expect(s.addExpense(g, 'x', 0, 'Otro'), isNotNull); // monto inválido
+    expect(s.addExpense(g, 'Demasiado caro', 9999, 'Otro'), isNotNull); // supera bote
+    s.openCheckIn(g);
+    s.checkIn(g, AppStore.me);
+    s.checkIn(g, g.members[2].id);
+    final r = s.closeAndSettle(g); // Marco no hizo check-in → cancela también
+    expect(r.attendees, 2);
+    expect(r.flakers, 2);
+    expect(r.pool, 2 * 100 + 2 * 50 + 10);
+    expect(r.perAttendee, 155);
+    expect(s.balance, b0 + 155);
+    // Idempotencia al cerrar dos veces
+    final r2 = s.closeAndSettle(g);
+    expect(r2.perAttendee, 155);
+    s.dispose();
+  });
+
+  test('guardas de negocio: closeAndSettle sin asistentes y logout limpio', () {
+    final s = AppStore()..enterDemo();
+    final g = s.groups.first;
+    // Sin check-in no liquida
+    s.closeAndSettle(g);
+    expect(g.settled, isNull);
+    // Join inválido rechazado
+    expect(s.joinByCode('ABC'), isNull);
+    expect(s.joinByCode('SOF 26'), isNull);
+    // Logout limpia todo
+    s.logout();
+    expect(s.loggedIn, isFalse);
+    expect(s.groups, isEmpty);
+    expect(s.balance, 0);
+    s.dispose();
+  });
+
+  testWidgets('login con Google y llegar al home en móvil', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final store = AppStore();
+    await t.pumpWidget(SplitYieldApp(store: store));
+    await t.tap(find.text('Google'));
+    await t.pump(const Duration(seconds: 3));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Empezar'));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('Tus botes'), findsOneWidget);
+    expect(find.text('Viaje a Tulum'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    store.dispose();
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('desktop 1440x900: demo 1-clic y vista dividida del bote sin overflows', (t) async {
+    t.view.physicalSize = const Size(1440, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final store = AppStore();
+    await t.pumpWidget(SplitYieldApp(store: store));
+    await t.tap(find.text('Demo →'));
+    await t.pumpAndSettle();
+    expect(find.text('Patrimonio total'), findsOneWidget);
+    expect(find.text('Viaje a Tulum'), findsOneWidget);
+    await t.tap(find.text('Viaje a Tulum'));
+    await t.pumpAndSettle();
+    expect(find.text('Escudo Anti-Cancelación'), findsOneWidget);
+    expect(find.text('Votaciones rápidas (Pollar)'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    store.dispose();
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('móvil 390x844 con textScale 1.2: abrir GroupScreen y sus 4 pestañas sin overflows', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final store = AppStore()..enterDemo();
+    await t.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(textScaler: TextScaler.linear(1.2)),
+        child: SplitYieldApp(store: store),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byType(GroupCard).first);
+    await t.pumpAndSettle();
+    for (final tab in ['Votar', 'Gastos', 'Cierre']) {
+      await t.tap(find.text(tab));
+      await t.pumpAndSettle();
+    }
+    expect(t.takeException(), isNull);
+    store.dispose();
+    await t.pumpWidget(const SizedBox());
+  });
+}

@@ -1,0 +1,2205 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'store.dart';
+import 'theme.dart';
+
+void showInvite(BuildContext context, Group g) {
+  final link = 'https://splityield.app/b/${g.code}';
+  showAdaptiveModal(
+    context,
+    builder: (c) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ModalHeader(title: 'Invita a ${g.emoji} ${g.name}', subtitle: 'Comparte el QR o enlace: se unen y aportan en un toque, sin gas'),
+        const SizedBox(height: 16),
+        FakeQr(link, size: 172),
+        const SizedBox(height: 14),
+        SelectableText('Código: ${g.code}', style: monoStyle.copyWith(fontSize: 18, letterSpacing: 3, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF172229),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: borderSubtle),
+          ),
+          child: Row(
+            children: [
+              Text(g.emoji, style: const TextStyle(fontSize: 32)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Únete a ${g.name}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                    Text(
+                      'Aporte ${usd(g.quota, 0)} USDC · Rinde ${(g.apy * 100).toStringAsFixed(1)}% anual',
+                      style: const TextStyle(color: textSecondary, fontSize: 12),
+                    ),
+                    SelectableText(link, style: const TextStyle(color: statusInfo, fontSize: 12)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF25D366), foregroundColor: bgCanvas),
+                onPressed: () => snack(context, 'Abriendo WhatsApp… (demo)'),
+                icon: const Icon(Icons.chat_rounded, size: 18),
+                label: const Text('WhatsApp'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: link));
+                  snack(context, 'Enlace de invitación copiado');
+                },
+                icon: const Icon(Icons.link_rounded, size: 18),
+                label: const Text('Copiar enlace'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class GroupScreen extends StatefulWidget {
+  final Group g;
+  final bool openInviteOnMount;
+  const GroupScreen(this.g, {super.key, this.openInviteOnMount = false});
+
+  @override
+  State<GroupScreen> createState() => _GroupScreenState();
+}
+
+class _GroupScreenState extends State<GroupScreen> {
+  int _desktopRightTab = 0; // 0: Votar, 1: Gastos, 2: Cierre
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.openInviteOnMount) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showInvite(context, widget.g);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Store.of(context);
+    final g = widget.g;
+    final pendingVotes = g.pendingVotesFor(AppStore.me);
+    final pendingExp = g.pendingApprovalsFor(AppStore.me);
+    final mine = g.maybeMember(AppStore.me)?.status;
+    final checkInAlert = g.settled == null && g.checkInOpen && mine == MStatus.paid ? 1 : 0;
+    final splitView = MediaQuery.sizeOf(context).width >= 1024;
+
+    Widget badgeTab(String t, int n) => Badge(
+      isLabelVisible: n > 0,
+      label: Text('$n'),
+      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(t)),
+    );
+
+    final actions = <Widget>[
+      if (g.settled == null)
+        IconButton(tooltip: 'Invitar amigos', onPressed: () => showInvite(context, g), icon: const Icon(Icons.person_add_alt_rounded)),
+      if (g.settled == null)
+        PopupMenuButton<String>(
+          tooltip: 'Atajos de demo',
+          onSelected: (v) {
+            if (v == 'ff') s.fastForward(g, 30);
+            if (v == 'pay') s.simulateFriendsPay(g);
+            if (v == 'more') _inviteMore(context, g);
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(
+              value: 'ff',
+              child: ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.fast_forward_rounded),
+                title: Text('Simular +30 días de yield'),
+              ),
+            ),
+            PopupMenuItem(
+              value: 'pay',
+              child: ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.groups_rounded),
+                title: Text('Simular aportes de todos'),
+              ),
+            ),
+            PopupMenuItem(
+              value: 'more',
+              child: ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.person_add_rounded),
+                title: Text('Invitar más contactos'),
+              ),
+            ),
+          ],
+        ),
+    ];
+
+    if (splitView) {
+      return Scaffold(
+        appBar: AppBar(
+          title: Text('${g.emoji} ${g.name}', maxLines: 1, overflow: TextOverflow.ellipsis),
+          actions: actions,
+        ),
+        body: ResponsiveCenter(
+          maxWidth: 1240,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 420,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: bgShell,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: borderSubtle),
+                  ),
+                  child: ClipRRect(borderRadius: BorderRadius.circular(20), child: PotTab(g)),
+                ),
+              ),
+              const SizedBox(width: 20),
+              Expanded(
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: surface1,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: borderSubtle),
+                      ),
+                      child: Row(
+                        children: [
+                          _desktopSeg(0, 'Votaciones', pendingVotes),
+                          _desktopSeg(1, 'Gastos y reembolsos', pendingExp),
+                          _desktopSeg(2, 'Check-in y cierre', checkInAlert),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: IndexedStack(
+                        index: _desktopRightTab,
+                        children: [VotesTab(g, desktopInlineAction: true), ExpensesTab(g, desktopInlineAction: true), CloseTab(g)],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return DefaultTabController(
+      length: 4,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text('${g.emoji} ${g.name}', maxLines: 1, overflow: TextOverflow.ellipsis),
+          actions: actions,
+          bottom: TabBar(
+            tabAlignment: TabAlignment.fill,
+            dividerColor: borderSubtle,
+            indicatorColor: yieldMint,
+            labelColor: textPrimary,
+            unselectedLabelColor: textMuted,
+            tabs: [
+              const Tab(text: 'Bote'),
+              Tab(child: badgeTab('Votar', pendingVotes)),
+              Tab(child: badgeTab('Gastos', pendingExp)),
+              Tab(child: badgeTab('Cierre', checkInAlert)),
+            ],
+          ),
+        ),
+        body: TabBarView(children: [PotTab(g), VotesTab(g), ExpensesTab(g), CloseTab(g)]),
+      ),
+    );
+  }
+
+  Widget _desktopSeg(int idx, String label, int badge) {
+    final active = _desktopRightTab == idx;
+    return Expanded(
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => setState(() => _desktopRightTab = idx),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: active ? surface3 : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: active ? borderStrong : Colors.transparent),
+            ),
+            child: Badge(
+              isLabelVisible: badge > 0,
+              label: Text('$badge'),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                    color: active ? textPrimary : textSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _inviteMore(BuildContext context, Group g) {
+    final s = Store.of(context);
+    final avail = AppStore.contacts.where((c) => !g.members.any((m) => m.name == c.$1)).toList();
+    if (avail.isEmpty) return snack(context, 'Ya invitaste a todos tus contactos');
+    final sel = <(String, String)>{};
+    showAdaptiveModal(
+      context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const ModalHeader(title: 'Invitar contactos', subtitle: 'Se unirán al bote para votar y aportar'),
+            const SizedBox(height: 12),
+            for (final a in avail)
+              CheckboxListTile(
+                value: sel.contains(a),
+                onChanged: (v) => set(() => v! ? sel.add(a) : sel.remove(a)),
+                secondary: Avatar(a.$2, size: 36),
+                title: Text(a.$1),
+                contentPadding: EdgeInsets.zero,
+              ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: sel.isEmpty
+                    ? null
+                    : () {
+                        s.inviteMore(g, sel.toList());
+                        Navigator.pop(c);
+                      },
+                child: Text('Invitar (${sel.length})'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------- BOTE (DEFI + ESCUDO ANTI-CANCELACIÓN) ----------------
+
+class PotTab extends StatelessWidget {
+  final Group g;
+  const PotTab(this.g, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Store.of(context);
+    final mine = g.maybeMember(AppStore.me)?.status ?? MStatus.invited;
+    final days = max(0, daysUntil(g.date));
+    final dailyRate = g.dailyYieldRate();
+    final estEventYield = g.yieldEarned + g.projectedYieldToEvent();
+    final penaltyAmt = g.quota * g.penalty;
+    final potentialAttendees = max(1, g.committed - 1);
+    final bonusPerAtt = penaltyAmt / potentialAttendees;
+
+    final vaultWhole = g.vault.floor();
+    final vaultCents = ((g.vault - vaultWhole) * 100).round().toString().padLeft(2, '0');
+    final yStr = g.yieldEarned.toStringAsFixed(4);
+    final yPrefix = yStr.substring(0, yStr.length - 2);
+    final yMicro = yStr.substring(yStr.length - 2);
+
+    return Scrollbar(
+      child: ResponsiveCenter(
+        maxWidth: 680,
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            // Vault Hero Card
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                gradient: heroCardGradient,
+                border: Border.all(color: accentPrimary.withValues(alpha: 0.30)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Total en el bote',
+                          style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                      _ProtocolPill(
+                        protocol: g.protocol,
+                        apy: g.apy,
+                        live: g.settled == null && g.vault > 0,
+                        onTap: g.settled == null ? () => _showProtocolSwitcher(context, s, g) : null,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text('\$$vaultWhole', style: monoStyle.copyWith(fontSize: 38, fontWeight: FontWeight.w800, letterSpacing: -1.2)),
+                        Text(
+                          '.$vaultCents',
+                          style: monoStyle.copyWith(fontSize: 22, fontWeight: FontWeight.w700, color: textSecondary),
+                        ),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'USDC',
+                          style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Text(
+                        '+\$$yPrefix',
+                        style: monoStyle.copyWith(color: yieldMint, fontSize: 13.5, fontWeight: FontWeight.w700),
+                      ),
+                      Text(
+                        yMicro,
+                        style: monoStyle.copyWith(color: yieldMint.withValues(alpha: 0.55), fontSize: 13.5, fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '~${usd(dailyRate)}/día · Est. cierre +${usd(estEventYield)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tabularStyle.copyWith(color: textSecondary, fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  _StackedAllocationBar(g: g),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 14,
+                    runSpacing: 6,
+                    children: [
+                      _LegendDot(color: textPrimary, label: 'Capital ${usd(g.deposits, 0)}'),
+                      _LegendDot(color: yieldMint, label: 'Yield +${usd(g.yieldEarned)}'),
+                      _LegendDot(color: statusWarn, label: 'Retenciones +${usd(g.penalties, 0)}'),
+                      if (g.spent > 0) _LegendDot(color: statusDanger, label: 'Gastos -${usd(g.spent, 0)}'),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      minHeight: 5,
+                      value: g.members.isEmpty ? 0 : g.committed / g.members.length,
+                      color: yieldGreen,
+                      backgroundColor: Colors.white.withValues(alpha: 0.08),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${g.committed} de ${g.members.length} cuotas de ${usd(g.quota, 0)} · ${days > 0 ? 'faltan $days días' : formatCountdown(g.date)}',
+                    style: const TextStyle(color: textSecondary, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Escudo Anti-Cancelación Card
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: surface1,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: (g.penalties > 0 ? yieldMint : statusWarn).withValues(alpha: 0.28)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: (g.penalties > 0 ? yieldMint : statusWarn).withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(Icons.shield_outlined, size: 20, color: g.penalties > 0 ? yieldMint : statusWarn),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text('Escudo Anti-Cancelación', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                            ),
+                            Pill('${(g.penalty * 100).round()}% retención', g.penalties > 0 ? yieldMint : statusWarn),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          g.penalty == 0
+                              ? 'Este bote no tiene retención por cancelación.'
+                              : g.penalties > 0
+                              ? 'Ya hay +${usd(g.penalties)} retenidos sumando al bote de los asistentes.'
+                              : 'Si alguien cancela, deja ${usd(penaltyAmt)} al bote (+${usd(bonusPerAtt)} extra para cada asistente).',
+                          style: const TextStyle(color: textSecondary, fontSize: 12.5, height: 1.35),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Personal status CTA
+            if (g.settled == null && mine == MStatus.invited)
+              FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: yieldMint, foregroundColor: bgCanvas),
+                onPressed: () => _depositSheet(context, g),
+                icon: const Icon(Icons.bolt_rounded),
+                label: Text('Aportar mi cuota · ${usd(g.quota, 0)} USDC'),
+              )
+            else if (g.settled == null && mine == MStatus.paid)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.verified_rounded, color: yieldMint),
+                  title: const Text('Tu aporte está asegurado', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(
+                    g.penalty > 0 ? 'Si cancelas, ${usd(penaltyAmt)} pasan al bote del grupo' : 'Sin retención por cancelación',
+                    style: const TextStyle(color: textSecondary, fontSize: 12.5),
+                  ),
+                  trailing: TextButton(
+                    onPressed: () => _confirmCancel(context, g, AppStore.me),
+                    child: const Text('Cancelar', style: TextStyle(color: statusDanger)),
+                  ),
+                ),
+              )
+            else if (g.settled == null && mine == MStatus.attended)
+              const Card(
+                child: ListTile(
+                  leading: Icon(Icons.check_circle_rounded, color: statusInfo),
+                  title: Text('Asistencia confirmada', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(
+                    'Tu cuota + rendimientos están listos para el reparto en Cierre.',
+                    style: TextStyle(color: textSecondary, fontSize: 12.5),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 20),
+
+            // Integrantes Header + Demo quick bar
+            Row(
+              children: [
+                const Text('Integrantes', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${usd(g.deposits, 0)} / ${usd(g.members.length * g.quota, 0)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: monoStyle.copyWith(color: textSecondary, fontSize: 12.5),
+                  ),
+                ),
+                if (g.settled == null && g.by(MStatus.invited).isNotEmpty)
+                  TextButton(
+                    style: TextButton.styleFrom(minimumSize: const Size(0, 32), padding: const EdgeInsets.symmetric(horizontal: 8)),
+                    onPressed: () => s.simulateFriendsPay(g),
+                    child: const Text('Todos aportan', style: TextStyle(color: yieldMint, fontSize: 12)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+
+            for (final m in g.members)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                    child: Row(
+                      children: [
+                        Avatar(
+                          m.emoji,
+                          size: 38,
+                          dim: m.status == MStatus.flaked || m.status == MStatus.invited,
+                          ringColor: switch (m.status) {
+                            MStatus.paid => yieldMint,
+                            MStatus.attended => statusInfo,
+                            MStatus.flaked => statusDanger,
+                            MStatus.invited => null,
+                          },
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                m.id == AppStore.me ? '${m.name} (tú)' : m.name,
+                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(switch (m.status) {
+                                MStatus.invited => 'Invitado · aporte pendiente',
+                                MStatus.paid => 'Aporte confirmado · rindiendo',
+                                MStatus.flaked => 'Canceló · dejó ${usd(g.quota * g.penalty)} al bote',
+                                MStatus.attended => 'Asistencia confirmada 📍',
+                              }, style: const TextStyle(color: textSecondary, fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              switch (m.status) {
+                                MStatus.invited => '\$0.00',
+                                MStatus.paid || MStatus.attended => '+${usd(g.quota)}',
+                                MStatus.flaked => '+${usd(g.quota * g.penalty)}',
+                              },
+                              style: monoStyle.copyWith(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13.5,
+                                color: switch (m.status) {
+                                  MStatus.invited => textMuted,
+                                  MStatus.paid || MStatus.attended => yieldMint,
+                                  MStatus.flaked => statusWarn,
+                                },
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            switch (m.status) {
+                              MStatus.invited => const Pill('Pendiente', statusWarn),
+                              MStatus.paid => const Pill('Confirmado', yieldMint),
+                              MStatus.flaked => const Pill('Canceló', statusDanger),
+                              MStatus.attended => const Pill('Asistió', statusInfo),
+                            },
+                          ],
+                        ),
+                        if (m.id != AppStore.me && m.status == MStatus.paid && g.settled == null) ...[
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'Simular cancelación',
+                            icon: const Icon(Icons.person_off_outlined, size: 18, color: textMuted),
+                            onPressed: () => _confirmCancel(context, g, m.id),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 8),
+            if (g.settled == null)
+              OutlinedButton.icon(
+                onPressed: () => s.fastForward(g, 30),
+                icon: const Icon(Icons.fast_forward_rounded, size: 18),
+                label: const Text('Simular +30 días de rendimiento'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showProtocolSwitcher(BuildContext context, AppStore s, Group g) {
+    showAdaptiveModal(
+      context,
+      builder: (c) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const ModalHeader(title: 'Estrategia de rendimiento', subtitle: 'El bote invierte los USDC automáticamente en Solana'),
+          const SizedBox(height: 14),
+          for (final (name, apy, desc) in [
+            ('Lulo', '6.5% anual', 'Agregador de liquidez conservador · liquidez instantánea'),
+            ('Kamino', '7.8% anual', 'Bóveda automatizada en USDC · mayor rendimiento'),
+          ])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: HoverCard(
+                borderColor: g.protocol == name ? yieldMint : borderSubtle,
+                onTap: () {
+                  s.setProtocol(g, name);
+                  Navigator.pop(c);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        backgroundColor: (name == 'Lulo' ? accentPrimary : yieldMint).withValues(alpha: 0.16),
+                        child: Text(
+                          name[0],
+                          style: TextStyle(fontWeight: FontWeight.w800, color: name == 'Lulo' ? accentPrimary : yieldMint),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                            Text(desc, style: const TextStyle(color: textSecondary, fontSize: 12)),
+                          ],
+                        ),
+                      ),
+                      Pill(apy, yieldMint),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProtocolPill extends StatelessWidget {
+  final String protocol;
+  final double apy;
+  final bool live;
+  final VoidCallback? onTap;
+  const _ProtocolPill({required this.protocol, required this.apy, required this.live, this.onTap});
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    cursor: onTap != null ? SystemMouseCursors.click : MouseCursor.defer,
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(99),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.30),
+            borderRadius: BorderRadius.circular(99),
+            border: Border.all(color: borderStrong),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (live)
+                Container(
+                  width: 7,
+                  height: 7,
+                  margin: const EdgeInsets.only(right: 6),
+                  decoration: const BoxDecoration(color: yieldMint, shape: BoxShape.circle),
+                ),
+              Text(
+                '$protocol · ${(apy * 100).toStringAsFixed(1)}% anual',
+                style: tabularStyle.copyWith(color: yieldMint, fontSize: 11.5, fontWeight: FontWeight.w600),
+              ),
+              if (onTap != null) ...[
+                const SizedBox(width: 3),
+                const Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: textSecondary),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _StackedAllocationBar extends StatelessWidget {
+  final Group g;
+  const _StackedAllocationBar({required this.g});
+
+  @override
+  Widget build(BuildContext context) {
+    final total = max(0.01, g.deposits + g.yieldEarned + g.penalties);
+    final capF = g.deposits / total;
+    final yldF = g.yieldEarned / total;
+    final penF = g.penalties / total;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(99),
+      child: SizedBox(
+        height: 9,
+        child: Row(
+          children: [
+            if (capF > 0)
+              Expanded(
+                flex: max(1, (capF * 1000).round()),
+                child: Container(color: textPrimary.withValues(alpha: 0.85)),
+              ),
+            if (yldF > 0)
+              Expanded(
+                flex: max(15, (yldF * 1000).round()),
+                child: Container(color: yieldMint),
+              ),
+            if (penF > 0)
+              Expanded(
+                flex: max(15, (penF * 1000).round()),
+                child: Container(color: statusWarn),
+              ),
+            if (g.deposits + g.yieldEarned + g.penalties == 0) Expanded(child: Container(color: borderSubtle)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  final Color color;
+  final String label;
+  const _LegendDot({required this.color, required this.label});
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 7,
+        height: 7,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+      const SizedBox(width: 5),
+      Text(label, style: tabularStyle.copyWith(color: textSecondary, fontSize: 11.5)),
+    ],
+  );
+}
+
+void _depositSheet(BuildContext context, Group g) {
+  final s = Store.of(context);
+  var method = 0;
+  showAdaptiveModal(
+    context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) {
+        final short = s.balance < g.quota;
+        final estYield = g.quota * g.apy / 365 * max(0, daysUntil(g.date));
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ModalHeader(title: 'Aportar ${usd(g.quota, 0)} USDC', subtitle: 'Para ${g.emoji} ${g.name} · invierte en ${g.protocol}'),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: surface1,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: borderSubtle),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.trending_up_rounded, size: 16, color: yieldMint),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Si asistes: recuperas tu cuota + ~${usd(estYield)} de rendimiento + retenciones',
+                          style: const TextStyle(fontSize: 12.5, color: textPrimary),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(Icons.shield_outlined, size: 16, color: statusWarn),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Si cancelas: ${usd(g.quota * (1 - g.penalty))} vuelven a ti · ${usd(g.quota * g.penalty)} van al grupo',
+                          style: const TextStyle(fontSize: 12.5, color: textSecondary),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            for (final (i, title, sub, icon) in [
+              (0, 'Saldo SplitYield', 'Disponible ${usd(s.balance)}', Icons.account_balance_wallet_outlined),
+              (1, 'Otra wallet (QR)', 'Desde Phantom, Solflare u otra app', Icons.qr_code_rounded),
+              (2, 'Tarjeta de débito o crédito', 'Paga directo y deposita en USDC', Icons.credit_card_rounded),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: HoverCard(
+                  borderColor: method == i ? yieldMint : borderSubtle,
+                  onTap: () => set(() => method = i),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    child: Row(
+                      children: [
+                        Icon(icon, color: method == i ? yieldMint : textSecondary),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                              Text(sub, style: tabularStyle.copyWith(color: textSecondary, fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          method == i ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                          color: method == i ? yieldMint : textMuted,
+                          size: 20,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            if (method == 1)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: FakeQr('solana:vault-${g.code}?amount=${g.quota}', size: 140),
+                ),
+              ),
+            if (method == 0 && short)
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: statusWarn.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: statusWarn.withValues(alpha: 0.3)),
+                ),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text('Saldo insuficiente para cubrir la cuota.', style: TextStyle(color: statusWarn, fontSize: 12)),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        s.addFunds(g.quota);
+                        set(() {});
+                      },
+                      child: Text('+ Recargar ${usd(g.quota, 0)}', style: const TextStyle(color: yieldMint, fontSize: 12)),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 10),
+            const Row(
+              children: [
+                Text('Red: Solana', style: TextStyle(color: textMuted, fontSize: 12)),
+                Spacer(),
+                Text('Sin frases semilla · Gas \$0', style: TextStyle(color: textSecondary, fontSize: 12)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                icon: Icon(s.faceIdPay ? Icons.fingerprint_rounded : Icons.check_rounded, size: 19),
+                label: Text(s.faceIdPay ? 'Confirmar ${usd(g.quota, 0)} con biometría' : 'Confirmar aporte · ${usd(g.quota, 0)}'),
+                onPressed: method == 0 && short
+                    ? null
+                    : () async {
+                        if (s.faceIdPay && !await biometric(c, 'Aportar ${usd(g.quota, 0)} USDC al bote')) return;
+                        if (method != 0) s.addFunds(g.quota);
+                        s.deposit(g);
+                        if (c.mounted) Navigator.pop(c);
+                        if (context.mounted) snack(context, '✅ Aporte confirmado. Ya está rindiendo en ${g.protocol}.');
+                      },
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+void _confirmCancel(BuildContext context, Group g, String uid) {
+  final s = Store.of(context);
+  final m = g.member(uid);
+  final self = uid == AppStore.me;
+  showDialog(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(self ? '¿Cancelar tu asistencia?' : 'Simular: ${m.name} cancela'),
+      content: Text(
+        'Retención: ${usd(g.quota * g.penalty)} pasan al bote de quienes sí asisten.\n'
+        'Devolución: ${usd(g.quota * (1 - g.penalty))} ${self ? 'vuelven a tu saldo' : 'vuelven a ${m.name}'}.',
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Volver')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: statusDanger, foregroundColor: Colors.white),
+          onPressed: () {
+            final err = s.cancel(g, uid);
+            Navigator.pop(c);
+            if (err != null) snack(context, err);
+          },
+          child: const Text('Cancelar asistencia'),
+        ),
+      ],
+    ),
+  );
+}
+
+// ---------------- VOTAR (POLLAR) ----------------
+
+class VotesTab extends StatelessWidget {
+  final Group g;
+  final bool desktopInlineAction;
+  const VotesTab(this.g, {super.key, this.desktopInlineAction = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Store.of(context);
+    final openPolls = g.polls.where((p) => !p.closed).toList()
+      ..sort((a, b) => (a.voteOf(AppStore.me) == null ? 0 : 1).compareTo(b.voteOf(AppStore.me) == null ? 0 : 1));
+    final closedPolls = g.polls.where((p) => p.closed).toList();
+
+    return Stack(
+      children: [
+        Scrollbar(
+          child: ResponsiveCenter(
+            maxWidth: 720,
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, desktopInlineAction ? 30 : 100),
+              children: [
+                if (desktopInlineAction && g.settled == null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text('Votaciones rápidas (Pollar)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                        ),
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 40),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                          ),
+                          onPressed: () => _newPoll(context, g),
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('Nueva votación', style: TextStyle(fontSize: 13)),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (g.polls.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(28),
+                    decoration: BoxDecoration(
+                      color: surface1,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: borderSubtle),
+                    ),
+                    child: Column(
+                      children: [
+                        const Icon(Icons.how_to_vote_outlined, size: 36, color: textMuted),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Aún no hay votaciones en este bote.\nDecidan destino, fecha o restaurante en 1 toque.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: textSecondary),
+                        ),
+                        if (g.settled == null) ...[
+                          const SizedBox(height: 14),
+                          FilledButton(onPressed: () => _newPoll(context, g), child: const Text('Crear primera votación')),
+                        ],
+                      ],
+                    ),
+                  )
+                else ...[
+                  if (openPolls.isNotEmpty) ...[
+                    _groupHeader('Abiertas', openPolls.length),
+                    for (final p in openPolls) _pollCard(context, s, p),
+                  ],
+                  if (closedPolls.isNotEmpty) ...[
+                    _groupHeader('Cerradas', closedPolls.length),
+                    for (final p in closedPolls) _pollCard(context, s, p),
+                  ],
+                ],
+              ],
+            ),
+          ),
+        ),
+        if (!desktopInlineAction && g.settled == null)
+          Positioned(
+            right: 20,
+            bottom: 20,
+            child: FloatingActionButton.extended(
+              heroTag: 'poll',
+              backgroundColor: textPrimary,
+              foregroundColor: bgCanvas,
+              onPressed: () => _newPoll(context, g),
+              icon: const Icon(Icons.how_to_vote_rounded),
+              label: const Text('Nueva votación', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _groupHeader(String title, int count) => Padding(
+    padding: const EdgeInsets.only(bottom: 8, top: 4),
+    child: Row(
+      children: [
+        Text(
+          title,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: textSecondary),
+        ),
+        const SizedBox(width: 6),
+        Pill('$count', textSecondary),
+      ],
+    ),
+  );
+
+  Widget _pollCard(BuildContext context, AppStore s, Poll p) {
+    final author = g.maybeMember(p.authorId);
+    final votedMembers = g.members.where((m) => p.voteOf(m.id) != null).length;
+    final myVoteMissing = !p.closed && p.voteOf(AppStore.me) == null;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(p.question, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  ),
+                  const SizedBox(width: 10),
+                  if (p.closed)
+                    Pill(p.isTie ? 'Empate' : 'Cerrada', p.isTie ? statusWarn : textSecondary)
+                  else if (myVoteMissing)
+                    const Pill('Tu voto falta', statusWarn)
+                  else
+                    const Pill('Abierta', yieldMint),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  if (author != null) ...[
+                    Avatar(author.emoji, size: 18),
+                    const SizedBox(width: 6),
+                    Text('${author.name} · ', style: const TextStyle(color: textMuted, fontSize: 12)),
+                  ],
+                  Text('$votedMembers/${g.members.length} votaron', style: tabularStyle.copyWith(color: textMuted, fontSize: 12)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              for (var i = 0; i < p.options.length; i++) _option(context, s, p, i),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Text('${p.total} ${p.total == 1 ? 'voto' : 'votos'}', style: tabularStyle.copyWith(color: textMuted, fontSize: 12)),
+                  const SizedBox(width: 10),
+                  if (!p.closed && g.settled == null)
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: () async {
+                            if (p.total == 0 || p.isTie || votedMembers < g.members.length) {
+                              final ok = await showDialog<bool>(
+                                context: context,
+                                builder: (c) => AlertDialog(
+                                  title: const Text('¿Cerrar votación?'),
+                                  content: Text(
+                                    p.total == 0
+                                        ? 'Nadie ha votado todavía.'
+                                        : p.isTie
+                                        ? 'Actualmente hay un empate entre ${p.winners.map((w) => w.text).join(' y ')}.'
+                                        : 'Aún faltan ${g.members.length - votedMembers} por votar.',
+                                  ),
+                                  actions: [
+                                    TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Seguir abierta')),
+                                    FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Cerrar ahora')),
+                                  ],
+                                ),
+                              );
+                              if (ok != true) return;
+                            }
+                            HapticFeedback.mediumImpact();
+                            s.closePoll(g, p);
+                          },
+                          child: const Text('Cerrar votación'),
+                        ),
+                      ),
+                    ),
+                  if (p.closed && p.total > 0)
+                    Expanded(
+                      child: Text(
+                        p.isTie ? '🤝 Empate: ${p.winners.map((w) => w.text).join(' · ')}' : '🏆 ${p.winner.text}',
+                        textAlign: TextAlign.right,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: p.isTie ? statusWarn : yieldMint),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _option(BuildContext context, AppStore s, Poll p, int i) {
+    final o = p.options[i];
+    final frac = p.total == 0 ? 0.0 : o.voters.length / p.total;
+    final mine = o.voters.contains(AppStore.me);
+    final win = p.closed && p.maxVotes > 0 && o.voters.length == p.maxVotes;
+    final dimmed = p.closed && !win;
+    final voterMembers = [for (final id in o.voters) ?g.maybeMember(id)];
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Opacity(
+        opacity: dimmed ? 0.55 : 1,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: p.closed
+                ? null
+                : () {
+                    HapticFeedback.selectionClick();
+                    s.vote(p, i);
+                  },
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 50),
+                decoration: BoxDecoration(
+                  color: mine && !p.closed ? yieldMint.withValues(alpha: 0.06) : surface2.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: win
+                        ? yieldMint
+                        : mine && !p.closed
+                        ? yieldMint
+                        : borderSubtle,
+                    width: (win || (mine && !p.closed)) ? 1.6 : 1,
+                  ),
+                ),
+                child: LayoutBuilder(
+                  builder: (_, box) => Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        bottom: 0,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 380),
+                          curve: Curves.easeOutCubic,
+                          width: box.maxWidth * frac,
+                          color: (win ? yieldGreen : accentPrimary).withValues(alpha: 0.24),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                        child: Row(
+                          children: [
+                            if (win)
+                              const Padding(
+                                padding: EdgeInsets.only(right: 8),
+                                child: Icon(Icons.emoji_events_rounded, color: yieldMint, size: 18),
+                              )
+                            else if (!p.closed)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: Icon(
+                                  mine ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                                  color: mine ? yieldMint : textMuted,
+                                  size: 18,
+                                ),
+                              ),
+                            Expanded(
+                              child: Text(
+                                o.text,
+                                style: TextStyle(fontSize: 13.5, fontWeight: (mine || win) ? FontWeight.w600 : FontWeight.w500),
+                              ),
+                            ),
+                            if (voterMembers.isNotEmpty) ...[
+                              const SizedBox(width: 6),
+                              for (final m in voterMembers.take(3))
+                                Padding(padding: const EdgeInsets.only(left: 2), child: Avatar(m.emoji, size: 19)),
+                            ],
+                            if (p.total > 0) ...[
+                              const SizedBox(width: 8),
+                              Text('${(frac * 100).round()}%', style: tabularStyle.copyWith(fontWeight: FontWeight.w700, fontSize: 13)),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _newPoll(BuildContext context, Group g) {
+    final s = Store.of(context);
+    final q = TextEditingController();
+    final opts = [TextEditingController(), TextEditingController()];
+    String? err;
+    String? selectedPreset;
+
+    const presets = {
+      '🍽️ ¿Dónde cenamos?': ['Tacos 🌮', 'Sushi 🍣', 'Pizza 🍕'],
+      '📅 ¿Qué día salimos?': ['Viernes', 'Sábado', 'Domingo'],
+      '🚕 ¿Cómo vamos?': ['Uber compartido 🚕', 'Auto propio 🚗', 'Transporte público 🚇'],
+    };
+
+    showAdaptiveModal(
+      context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const ModalHeader(title: 'Nueva votación', subtitle: 'El grupo decide rápido en un toque'),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final entry in presets.entries)
+                  ChoiceChip(
+                    label: Text(entry.key),
+                    selected: selectedPreset == entry.key,
+                    onSelected: (_) {
+                      set(() {
+                        selectedPreset = entry.key;
+                        q.text = entry.key.replaceFirst(RegExp(r'^[^\s]+\s'), '');
+                        while (opts.length < entry.value.length) {
+                          opts.add(TextEditingController());
+                        }
+                        for (var i = 0; i < entry.value.length; i++) {
+                          opts[i].text = entry.value[i];
+                        }
+                        err = null;
+                      });
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: q,
+              decoration: const InputDecoration(labelText: 'Pregunta', hintText: 'Ej. ¿Qué actividad reservamos?'),
+              onChanged: (_) => set(() => err = null),
+            ),
+            const SizedBox(height: 10),
+            for (var i = 0; i < opts.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: opts[i],
+                        decoration: InputDecoration(hintText: 'Opción ${i + 1}'),
+                        onChanged: (_) => set(() => err = null),
+                      ),
+                    ),
+                    if (opts.length > 2)
+                      IconButton(
+                        tooltip: 'Quitar opción',
+                        icon: const Icon(Icons.close_rounded, size: 18, color: textMuted),
+                        onPressed: () {
+                          final removed = opts.removeAt(i);
+                          removed.dispose();
+                          set(() {});
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            if (opts.length < 5)
+              TextButton.icon(
+                onPressed: () => set(() => opts.add(TextEditingController())),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Agregar opción'),
+              ),
+            if (err != null) ...[const SizedBox(height: 6), Text(err!, style: const TextStyle(color: statusDanger, fontSize: 12.5))],
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () {
+                  final o = opts.map((e) => e.text.trim()).where((e) => e.isNotEmpty).toSet().toList();
+                  if (q.text.trim().isEmpty || o.length < 2) {
+                    return set(() => err = 'Escribe una pregunta y al menos 2 opciones distintas');
+                  }
+                  s.createPoll(g, q.text.trim(), o);
+                  Navigator.pop(c);
+                },
+                child: const Text('Publicar votación'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(() {
+      q.dispose();
+      for (final o in opts) {
+        o.dispose();
+      }
+    });
+  }
+}
+
+// ---------------- GASTOS Y REEMBOLSOS ----------------
+
+class ExpensesTab extends StatefulWidget {
+  final Group g;
+  final bool desktopInlineAction;
+  const ExpensesTab(this.g, {super.key, this.desktopInlineAction = false});
+
+  @override
+  State<ExpensesTab> createState() => _ExpensesTabState();
+}
+
+class _ExpensesTabState extends State<ExpensesTab> {
+  String _filter = 'all';
+
+  static const cats = {
+    'Alojamiento': (Icons.hotel_rounded, Color(0xFF8B5CF6), '🏨'),
+    'Comida': (Icons.restaurant_rounded, Color(0xFFF59E0B), '🍽️'),
+    'Transporte': (Icons.local_taxi_rounded, Color(0xFF38BDF8), '🚕'),
+    'Actividad': (Icons.confirmation_number_rounded, Color(0xFFEC4899), '🎟️'),
+    'Otro': (Icons.receipt_long_rounded, Color(0xFF9CA3AF), '🧾'),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Store.of(context);
+    final g = widget.g;
+    final mine = g.maybeMember(AppStore.me)?.status ?? MStatus.invited;
+    final canSubmit = g.settled == null && (mine == MStatus.paid || mine == MStatus.attended);
+
+    final sorted =
+        g.expenses.where((e) {
+          if (_filter == 'pending') return e.status == EStatus.pending;
+          if (_filter == 'paid') return e.status == EStatus.paid;
+          return true;
+        }).toList()..sort((a, b) {
+          int rank(Expense e) =>
+              e.status == EStatus.pending && e.payerId != AppStore.me && !e.yes.contains(AppStore.me) && !e.no.contains(AppStore.me)
+              ? 0
+              : e.status == EStatus.pending
+              ? 1
+              : 2;
+          return rank(a).compareTo(rank(b));
+        });
+
+    return Stack(
+      children: [
+        Scrollbar(
+          child: ResponsiveCenter(
+            maxWidth: 720,
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, widget.desktopInlineAction ? 30 : 100),
+              children: [
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Reembolsado del bote', style: TextStyle(color: textSecondary, fontSize: 12.5)),
+                              const SizedBox(height: 2),
+                              Text(usd(g.spent), style: monoStyle.copyWith(fontSize: 22, fontWeight: FontWeight.w800)),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              const Text('Quórum de aprobación', style: TextStyle(color: textSecondary, fontSize: 12.5)),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${g.needed} de ${g.committed} votos',
+                                style: tabularStyle.copyWith(fontSize: 18, fontWeight: FontWeight.w800, color: yieldMint),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final (k, lbl) in [('all', 'Todos'), ('pending', 'Pendientes'), ('paid', 'Reembolsados')])
+                            ChoiceChip(label: Text(lbl), selected: _filter == k, onSelected: (_) => setState(() => _filter = k)),
+                        ],
+                      ),
+                    ),
+                    if (widget.desktopInlineAction && canSubmit)
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
+                        onPressed: () => _newExpense(context, g),
+                        icon: const Icon(Icons.receipt_long_rounded, size: 17),
+                        label: const Text('Subir recibo', style: TextStyle(fontSize: 13)),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (sorted.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(28),
+                    decoration: BoxDecoration(
+                      color: surface1,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: borderSubtle),
+                    ),
+                    child: const Text(
+                      'Aún no hay gastos registrados.\nSube un recibo para pedir reembolso al grupo.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: textSecondary, height: 1.4),
+                    ),
+                  ),
+                for (final e in sorted) _expenseCard(context, s, g, e, canSubmit),
+              ],
+            ),
+          ),
+        ),
+        if (!widget.desktopInlineAction && g.settled == null)
+          Positioned(
+            right: 20,
+            bottom: 20,
+            child: FloatingActionButton.extended(
+              heroTag: 'exp',
+              backgroundColor: canSubmit ? textPrimary : surface3,
+              foregroundColor: canSubmit ? bgCanvas : textMuted,
+              onPressed: canSubmit ? () => _newExpense(context, g) : () => snack(context, 'Primero aporta tu cuota para pedir reembolsos'),
+              icon: const Icon(Icons.receipt_long_rounded),
+              label: const Text('Subir recibo', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _expenseCard(BuildContext context, AppStore s, Group g, Expense e, bool canVote) {
+    final catMeta = cats[e.category] ?? cats['Otro']!;
+    final payer = g.maybeMember(e.payerId);
+    final vaultInsufficient = e.status == EStatus.pending && e.yes.length >= g.needed && g.vault < e.amount;
+    final quorumFrac = (e.yes.length / g.needed).clamp(0.0, 1.0);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(15),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(color: catMeta.$2.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(12)),
+                    child: Icon(catMeta.$1, color: catMeta.$2, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(e.desc, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Pagó ${payer?.name ?? 'Integrante'} · ${e.category}',
+                          style: const TextStyle(color: textSecondary, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(usd(e.amount), style: monoStyle.copyWith(fontSize: 17, fontWeight: FontWeight.w800)),
+                      const Text(
+                        'USDC',
+                        style: TextStyle(color: textMuted, fontSize: 10.5, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      e.status == EStatus.paid
+                          ? 'Reembolso instantáneo · Gas \$0'
+                          : 'Aprobación: ${e.yes.length}/${g.needed}${e.no.isNotEmpty ? ' · ${e.no.length} no' : ''}',
+                      style: tabularStyle.copyWith(color: textSecondary, fontSize: 12),
+                    ),
+                  ),
+                  for (final id in e.yes.take(4))
+                    if (g.maybeMember(id) != null)
+                      Padding(padding: const EdgeInsets.only(left: 2), child: Avatar(g.maybeMember(id)!.emoji, size: 20)),
+                ],
+              ),
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: LinearProgressIndicator(
+                  minHeight: 5,
+                  value: e.status == EStatus.paid ? 1 : quorumFrac,
+                  color: e.status == EStatus.rejected ? statusDanger : yieldMint,
+                  backgroundColor: borderSubtle,
+                ),
+              ),
+              if (vaultInsufficient) ...[
+                const SizedBox(height: 8),
+                Pill('Aprobado, pero faltan ${usd(e.amount - g.vault)} en el bote', statusWarn),
+              ],
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      switch (e.status) {
+                        EStatus.paid => const Pill('Reembolsado ⚡', yieldMint),
+                        EStatus.rejected => const Pill('Rechazado', statusDanger),
+                        EStatus.pending => Pill('${e.yes.length}/${g.needed} a favor · ${e.no.length} no', statusWarn),
+                      },
+                      if (e.hasReceipt)
+                        ActionChip(
+                          visualDensity: VisualDensity.compact,
+                          avatar: const Icon(Icons.receipt_outlined, size: 14),
+                          label: const Text('Recibo', style: TextStyle(fontSize: 11.5)),
+                          onPressed: () => snack(context, 'Vista previa del recibo: ${e.desc} (${usd(e.amount)})'),
+                        ),
+                    ],
+                  ),
+                  if (e.status == EStatus.pending && canVote && e.payerId != AppStore.me)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            side: BorderSide(color: e.no.contains(AppStore.me) ? statusDanger : borderStrong),
+                            foregroundColor: e.no.contains(AppStore.me) ? statusDanger : textSecondary,
+                          ),
+                          onPressed: () => s.voteExpense(g, e, false),
+                          child: const Text('Rechazar', style: TextStyle(fontSize: 12)),
+                        ),
+                        const SizedBox(width: 6),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            backgroundColor: e.yes.contains(AppStore.me) ? yieldMint : textPrimary,
+                            foregroundColor: bgCanvas,
+                          ),
+                          onPressed: () {
+                            s.voteExpense(g, e, true);
+                            if (e.status == EStatus.paid) snack(context, '⚡ Reembolsados ${usd(e.amount)} USDC a ${payer?.name ?? ''}');
+                          },
+                          child: Text(e.yes.contains(AppStore.me) ? 'Aprobado ✓' : 'Aprobar', style: const TextStyle(fontSize: 12)),
+                        ),
+                      ],
+                    )
+                  else if (e.status == EStatus.pending && g.settled == null)
+                    TextButton(
+                      onPressed: () {
+                        s.approveExpenseDemo(g, e);
+                        if (e.status == EStatus.paid) snack(context, '⚡ Reembolsados ${usd(e.amount)} USDC (Gas \$0)');
+                      },
+                      child: const Text('Simular aprobación', style: TextStyle(color: yieldMint, fontSize: 12)),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _newExpense(BuildContext context, Group g) {
+    final s = Store.of(context);
+    final d = TextEditingController(), a = TextEditingController();
+    var cat = 'Comida';
+    var scanState = 0; // 0: idle, 1: scanning, 2: scanned
+    String? err;
+
+    const ocrSamples = {
+      'Alojamiento': ('Seña de hotel', '120.00'),
+      'Comida': ('Cena en la playa', '64.50'),
+      'Transporte': ('Uber aeropuerto', '28.00'),
+      'Actividad': ('Tour en lancha', '45.00'),
+      'Otro': ('Hielo y bebidas', '22.00'),
+    };
+
+    showAdaptiveModal(
+      context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ModalHeader(title: 'Solicitar reembolso', subtitle: 'El grupo aprueba y el bote paga al instante (Gas \$0)'),
+            const SizedBox(height: 10),
+            Pill('Disponible en el bote: ${usd(g.vault)} USDC', yieldMint),
+            const SizedBox(height: 12),
+            InkWell(
+              onTap: scanState == 1
+                  ? null
+                  : () async {
+                      set(() => scanState = 1);
+                      await Future.delayed(const Duration(milliseconds: 550));
+                      if (!c.mounted) return;
+                      final sample = ocrSamples[cat] ?? ocrSamples['Otro']!;
+                      set(() {
+                        scanState = 2;
+                        if (d.text.trim().isEmpty) d.text = sample.$1;
+                        if (a.text.trim().isEmpty) a.text = sample.$2;
+                        err = null;
+                      });
+                    },
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                height: 78,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: surface1,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: scanState == 2 ? yieldMint : borderStrong),
+                ),
+                child: Center(
+                  child: scanState == 1
+                      ? const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: yieldMint)),
+                            SizedBox(width: 10),
+                            Text('Leyendo recibo automáticamente…', style: TextStyle(color: textSecondary, fontSize: 13)),
+                          ],
+                        )
+                      : Text(
+                          scanState == 2 ? '✅ Recibo leído automáticamente (demo)' : '📄 Subir o escanear recibo (demo)',
+                          style: TextStyle(color: scanState == 2 ? yieldMint : textPrimary, fontWeight: FontWeight.w600, fontSize: 13),
+                        ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final k in cats.keys)
+                  ChoiceChip(label: Text('${cats[k]!.$3} $k'), selected: cat == k, onSelected: (_) => set(() => cat = k)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: d,
+              decoration: const InputDecoration(labelText: 'Concepto', hintText: 'Ej. Cena de bienvenida'),
+              onChanged: (_) => set(() => err = null),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: a,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Monto', hintText: '0.00', prefixText: '\$ ', suffixText: 'USDC'),
+              onChanged: (_) => set(() => err = null),
+            ),
+            if (err != null) ...[const SizedBox(height: 8), Text(err!, style: const TextStyle(color: statusDanger, fontSize: 12.5))],
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () {
+                  final amt = double.tryParse(a.text.replaceAll(',', '.')) ?? 0;
+                  if (d.text.trim().isEmpty) return set(() => err = 'Agrega una descripción del gasto');
+                  final submitErr = s.addExpense(g, d.text.trim(), amt, cat, hasReceipt: scanState == 2);
+                  if (submitErr != null) return set(() => err = submitErr);
+                  Navigator.pop(c);
+                  snack(context, 'Gasto enviado. Avisamos al grupo para aprobarlo.');
+                },
+                child: const Text('Enviar al grupo'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(() {
+      d.dispose();
+      a.dispose();
+    });
+  }
+}
+
+// ---------------- CIERRE Y LIQUIDACIÓN ----------------
+
+class CloseTab extends StatefulWidget {
+  final Group g;
+  const CloseTab(this.g, {super.key});
+
+  @override
+  State<CloseTab> createState() => _CloseTabState();
+}
+
+class _CloseTabState extends State<CloseTab> {
+  bool _projectPendingAsFlaked = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Store.of(context);
+    final g = widget.g;
+    final st = g.settled ?? g.computeSettlement(projectPendingAsFlaked: _projectPendingAsFlaked);
+    final mine = g.maybeMember(AppStore.me)?.status ?? MStatus.invited;
+    final attendedCount = g.by(MStatus.attended).length;
+    final canSettle = g.settled == null && g.checkInOpen && attendedCount > 0;
+    final committedRoster = g.members.where((m) => m.status != MStatus.invited).toList();
+    final pendingExpCount = g.pendingExpensesCount;
+
+    return Scrollbar(
+      child: ResponsiveCenter(
+        maxWidth: 720,
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            if (g.settled == null) ...[
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.place_outlined, color: yieldMint, size: 20),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text('1. Confirmar asistencia', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                          ),
+                          if (g.checkInOpen) Pill('$attendedCount/${g.committed + g.by(MStatus.flaked).length} check-in', statusInfo),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'El día del plan cada asistente confirma su llegada. Quien aportó pero no confirma cuenta como cancelación.',
+                        style: TextStyle(color: textSecondary, fontSize: 13),
+                      ),
+                      const SizedBox(height: 12),
+                      if (!g.checkInOpen)
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: () => s.openCheckIn(g),
+                            icon: const Icon(Icons.lock_open_rounded, size: 18),
+                            label: const Text('Habilitar confirmación de asistencia (demo)'),
+                          ),
+                        )
+                      else ...[
+                        if (mine == MStatus.paid)
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              style: FilledButton.styleFrom(backgroundColor: yieldMint, foregroundColor: bgCanvas),
+                              onPressed: () async {
+                                if (!s.faceIdPay || await biometric(context, 'Confirmar ubicación y asistencia')) {
+                                  s.checkIn(g, AppStore.me);
+                                }
+                              },
+                              icon: const Icon(Icons.check_circle_outline_rounded, size: 19),
+                              label: const Text('Confirmar que ya llegué'),
+                            ),
+                          )
+                        else
+                          Pill(
+                            mine == MStatus.attended ? 'Tu asistencia ya está confirmada ✅' : 'Sin aporte activo',
+                            mine == MStatus.attended ? yieldMint : textMuted,
+                          ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            const Text(
+                              'Lista de asistentes',
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: textSecondary),
+                            ),
+                            const Spacer(),
+                            if (g.by(MStatus.paid).isNotEmpty)
+                              TextButton(
+                                onPressed: () => s.checkInAll(g),
+                                child: const Text('Confirmar todos', style: TextStyle(color: yieldMint, fontSize: 12)),
+                              ),
+                          ],
+                        ),
+                        for (final m in committedRoster)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: surface2,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: borderSubtle),
+                              ),
+                              child: Row(
+                                children: [
+                                  Avatar(m.emoji, size: 30, dim: m.status == MStatus.flaked),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      m.id == AppStore.me ? '${m.name} (tú)' : m.name,
+                                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                                    ),
+                                  ),
+                                  if (m.status == MStatus.paid) ...[
+                                    TextButton(
+                                      onPressed: () => s.checkIn(g, m.id),
+                                      child: const Text('✓ Llegó', style: TextStyle(color: yieldMint, fontSize: 12)),
+                                    ),
+                                    TextButton(
+                                      onPressed: () {
+                                        final err = s.cancel(g, m.id);
+                                        if (err != null) snack(context, err);
+                                      },
+                                      child: const Text('✕ Faltó', style: TextStyle(color: statusDanger, fontSize: 12)),
+                                    ),
+                                  ] else if (m.status == MStatus.attended)
+                                    const Pill('Asistió 📍', statusInfo)
+                                  else
+                                    const Pill('Canceló', statusDanger),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
+
+            // Celebratory header if settled
+            if (g.settled != null) ...[
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: surface2,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: yieldMint.withValues(alpha: 0.4)),
+                  gradient: LinearGradient(
+                    colors: [yieldGreen.withValues(alpha: 0.14), surface1],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Pill('Bote liquidado · Acreditado en tu saldo', yieldMint, icon: Icons.verified_rounded),
+                    const SizedBox(height: 10),
+                    Text(
+                      mine == MStatus.attended
+                          ? 'Recibiste ${usd(st.perAttendee)} USDC'
+                          : mine == MStatus.flaked
+                          ? 'Recuperaste ${usd(st.flakerRefund)} USDC'
+                          : 'Bote cerrado · ${usd(st.perAttendee)} c/u',
+                      style: monoStyle.copyWith(fontSize: 28, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Retirado de ${g.protocol} (+${usd(st.yieldEarned, 4)} rendimiento) · Red Solana · Gas \$0.00',
+                      style: const TextStyle(color: textSecondary, fontSize: 12.5),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              final txt =
+                                  'SplitYield · ${g.emoji} ${g.name}\nAsistentes: ${st.attendees} · Cancelaciones: ${st.flakers}\nBote repartido: ${usd(st.pool)} USDC (${usd(st.perAttendee)} c/u)';
+                              Clipboard.setData(ClipboardData(text: txt));
+                              snack(context, 'Resumen de cierre copiado');
+                            },
+                            icon: const Icon(Icons.share_rounded, size: 17),
+                            label: const Text('Copiar resumen para el grupo'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
+
+            // Waterfall & Unit Math Card
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            g.settled == null ? '2. Estimación del reparto por asistente' : 'Resumen del reparto por asistente',
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        if (g.settled == null && g.checkInOpen && st.pendingCheckIns > 0)
+                          TextButton(
+                            onPressed: () => setState(() => _projectPendingAsFlaked = !_projectPendingAsFlaked),
+                            child: Text(
+                              _projectPendingAsFlaked ? 'Proyectar: pendientes faltan' : 'Proyectar: todos llegan',
+                              style: const TextStyle(fontSize: 11.5, color: statusInfo),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    _row('Tu aporte inicial', usd(g.quota)),
+                    _row('Subsidio por cancelaciones (${st.flakers})', '+${usd(st.subsidyPerAttendee)}', yieldMint),
+                    _row('Rendimiento generado (${g.protocol})', '+${usd(st.yieldPerAttendee, 4)}', yieldMint),
+                    _row('Tu parte de gastos del bote', '-${usd(st.expenseSharePerAttendee)}', statusDanger),
+                    const Divider(height: 20),
+                    _row('Bote final (${st.attendees} asistentes)', usd(st.pool)),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: surface2,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: yieldMint.withValues(alpha: 0.35)),
+                      ),
+                      child: Column(
+                        children: [
+                          const Text('Cada asistente recibe', style: TextStyle(color: textSecondary, fontSize: 12.5)),
+                          const SizedBox(height: 2),
+                          Text(
+                            usd(st.perAttendee),
+                            style: monoStyle.copyWith(color: yieldMint, fontSize: 30, fontWeight: FontWeight.w800),
+                          ),
+                          Text(
+                            '${st.netPerAttendee >= 0 ? '+${usd(st.netPerAttendee)} vs. cuota' : '${usd(st.netPerAttendee)} neto'} · quien canceló recupera ${usd(st.flakerRefund)}',
+                            style: tabularStyle.copyWith(color: textSecondary, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Per-Person Ledger Card
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Desglose por persona', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 10),
+                    for (final entry in st.ledger)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Row(
+                          children: [
+                            Avatar(
+                              entry.member.emoji,
+                              size: 32,
+                              dim: entry.member.status == MStatus.invited || entry.member.status == MStatus.flaked,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    entry.member.id == AppStore.me ? '${entry.member.name} (tú)' : entry.member.name,
+                                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                                  ),
+                                  Text(
+                                    entry.deposited == 0
+                                        ? 'No aportó · \$0.00'
+                                        : entry.penaltyPaid > 0
+                                        ? 'Aportó ${usd(entry.deposited, 0)} · Retención -${usd(entry.penaltyPaid, 0)} → Recibe ${usd(entry.finalPayout)}'
+                                        : 'Aportó ${usd(entry.deposited, 0)} → Recibe ${usd(entry.finalPayout)}${entry.reimbursedMidTrip > 0 ? ' (+${usd(entry.reimbursedMidTrip, 0)} reembolsado)' : ''}',
+                                    style: tabularStyle.copyWith(color: textSecondary, fontSize: 11.5),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              entry.deposited == 0 ? '\$0.00' : '${entry.netDelta >= 0 ? '+' : ''}${usd(entry.netDelta)}',
+                              style: monoStyle.copyWith(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: entry.deposited == 0 ? textMuted : (entry.netDelta >= 0 ? yieldMint : statusDanger),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            if (g.settled == null) ...[
+              if (!g.checkInOpen || attendedCount == 0)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    !g.checkInOpen
+                        ? 'Habilita la confirmación de asistencia arriba antes de cerrar el bote.'
+                        : 'Confirma al menos 1 asistente para poder repartir el bote.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: statusWarn, fontSize: 12.5),
+                  ),
+                ),
+              FilledButton(
+                onPressed: !canSettle
+                    ? null
+                    : () async {
+                        final closingPreview = g.computeSettlement(projectPendingAsFlaked: true);
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (c) => AlertDialog(
+                            title: const Text('¿Cerrar y repartir el bote?'),
+                            content: Text(
+                              '• ${closingPreview.attendees} asistente(s) reciben ${usd(closingPreview.perAttendee)} USDC c/u (Gas \$0).\n'
+                              '${closingPreview.pendingCheckIns > 0 ? '• ${closingPreview.pendingCheckIns} sin confirmar aplican como cancelación.\n' : ''}'
+                              '${pendingExpCount > 0 ? '• ⚠️ Tienes $pendingExpCount gasto(s) pendiente(s) que no se reembolsarán.' : '• Se retira todo de ${g.protocol} al instante.'}',
+                            ),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Volver')),
+                              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Cerrar plan')),
+                            ],
+                          ),
+                        );
+                        if (ok == true) {
+                          final r = s.closeAndSettle(g);
+                          if (context.mounted) snack(context, '🎉 Bote cerrado: ${usd(r.perAttendee)} enviados a cada asistente');
+                        }
+                      },
+                child: const Text('Cerrar plan y repartir'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _row(String a, String b, [Color? c]) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(a, style: const TextStyle(color: textSecondary, fontSize: 13)),
+        ),
+        Text(
+          b,
+          style: monoStyle.copyWith(fontWeight: FontWeight.w700, fontSize: 13.5, color: c),
+        ),
+      ],
+    ),
+  );
+}
