@@ -1,13 +1,19 @@
 import 'package:flutter/material.dart';
 
 import 'auth.dart';
+import 'backend_ui.dart';
 import 'home.dart';
 import 'store.dart';
 import 'theme.dart';
 
 export 'theme.dart';
 
-void main() => runApp(SplitYieldApp(store: AppStore()..initSolana()));
+void main() {
+  final store = AppStore()
+    ..checkBackend()
+    ..initSolana();
+  runApp(SplitYieldApp(store: store));
+}
 
 class SplitYieldApp extends StatelessWidget {
   final AppStore store;
@@ -37,7 +43,9 @@ class Gate extends StatelessWidget {
       duration: const Duration(milliseconds: 350),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
-      child: !s.loggedIn
+      child: !s.bootDone
+          ? const BootScreen(key: ValueKey('boot'))
+          : !s.loggedIn
           ? const Onboarding()
           : !s.onboarded
           ? const WalletSetup()

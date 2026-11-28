@@ -3,13 +3,20 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import 'api.dart';
 import 'solana_web.dart';
 
-// Maqueta interactiva: estado en memoria (sin red ni firma on-chain real).
+// Estado en memoria + sincronización best-effort con el backend (vault on-chain).
+// Si el backend no responde, la app sigue funcionando con datos locales.
 
 enum MStatus { invited, paid, flaked, attended }
 
 enum ActivityType { deposit, yield, vote, expense, penalty, settlement, info }
+
+enum BackendStatus { checking, online, offline }
+
+/// Estado de creación del bote en el backend.
+enum SyncState { none, pending, synced, failed }
 
 class Member {
   final String id, name;
@@ -120,6 +127,15 @@ class Group {
   double yieldEarned = 0;
   bool checkInOpen = false;
   Settlement? settled;
+
+  // ── Sincronización con el backend ──
+  int? boteId;                      // id del bote en el servidor (null = no sincronizado)
+  SyncState syncState = SyncState.none;
+  String? syncError;
+  double? onchainVault;             // saldo USDC leído del servidor
+  bool vaultLoading = false;
+  String? vaultError;
+
   Group({
     required this.id,
     required this.code,
@@ -284,6 +300,87 @@ class AppStore extends ChangeNotifier {
   final List<Group> groups = [];
   final List<Activity> feed = [];
   Timer? _ticker;
+
+  // ── Backend (vault) ──
+  final ApiClient api = ApiClient();
+  BackendStatus backendStatus = BackendStatus.checking;
+  bool bootDone = false;            // false mientras se consulta el arranque
+  String? backendError;
+
+  /// Consulta /api/status. Siempre termina (timeout corto) y libera la pantalla de arranque.
+  Future<void> checkBackend() async {
+    if (_disposed) return;
+    backendStatus = BackendStatus.checking;
+    notifyListeners();
+    try {
+      final res = await api.getJson('/api/status', timeout: const Duration(seconds: 5));
+      final connected = res['connected'] == true;
+      backendStatus = connected ? BackendStatus.online : BackendStatus.offline;
+      backendError = connected ? null : (res['error'] as String? ?? 'El servidor no pudo conectarse a Solana.');
+    } on ApiException catch (e) {
+      backendStatus = BackendStatus.offline;
+      backendError = e.message;
+    } finally {
+      bootDone = true;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  /// Crea el bote en el servidor para un grupo local. No bloquea la UI: el estado queda en [Group.syncState].
+  Future<void> syncGroupToBackend(Group g) async {
+    if (_disposed || g.boteId != null || g.syncState == SyncState.pending) return;
+    g.syncState = SyncState.pending;
+    g.syncError = null;
+    notifyListeners();
+    try {
+      final res = await api.postJson('/api/bote/crear', {
+        'nombre': g.name,
+        'depositoUsdc': g.quota,
+        'multaPct': (g.penalty * 100).round(),
+      });
+      g.boteId = (res['boteId'] as num).toInt();
+      g.syncState = SyncState.synced;
+      backendStatus = BackendStatus.online;
+    } on ApiException catch (e) {
+      g.syncState = SyncState.failed;
+      g.syncError = _friendlyBackendError(e);
+      if (e.kind == ApiErrorKind.offline || e.kind == ApiErrorKind.timeout) backendStatus = BackendStatus.offline;
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Traduce errores técnicos del servidor a un mensaje entendible para el usuario.
+  String _friendlyBackendError(ApiException e) {
+    final m = e.message;
+    if (e.kind == ApiErrorKind.server && (m.contains('Simulation failed') || m.contains('/api/setup'))) {
+      return 'El servidor aún no está listo para crear botes (falta configuración de SOL o USDC).';
+    }
+    return m;
+  }
+
+  /// Lee el saldo USDC real del bote. Si el servidor reinició y perdió el bote, lo marca para re-sincronizar.
+  Future<void> refreshGroupVault(Group g) async {
+    final id = g.boteId;
+    if (_disposed || id == null || g.vaultLoading) return;
+    g.vaultLoading = true;
+    g.vaultError = null;
+    notifyListeners();
+    try {
+      final res = await api.getJson('/api/bote/$id/balance');
+      g.onchainVault = (res['usdcBalance'] as num?)?.toDouble() ?? 0;
+    } on ApiException catch (e) {
+      if (e.isNotFound) {
+        g.boteId = null;
+        g.syncState = SyncState.failed;
+        g.syncError = 'El bote ya no existe en el servidor (se reinició).';
+      } else {
+        g.vaultError = e.message;
+      }
+    } finally {
+      g.vaultLoading = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
 
   static const contacts = ['Ana López', 'Luis Pérez', 'Sofía Ruiz', 'Marco Díaz', 'Valeria Gil', 'Diego Mora', 'Carolina Paz'];
 
@@ -541,6 +638,7 @@ class AppStore extends ChangeNotifier {
       type: canPay ? ActivityType.deposit : ActivityType.info,
     );
     notifyListeners();
+    syncGroupToBackend(g); // best-effort; la UI muestra el estado en el grupo
     return g;
   }
 

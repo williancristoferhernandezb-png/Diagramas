@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'backend_ui.dart';
 import 'solana_web.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -91,6 +92,11 @@ class _GroupScreenState extends State<GroupScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.g.boteId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Store.of(context).refreshGroupVault(widget.g);
+      });
+    }
     if (widget.openInviteOnMount) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) showInvite(context, widget.g);
@@ -378,6 +384,8 @@ class PotTab extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            OnchainVaultCard(g),
+            const SizedBox(height: 14),
             // Vault Hero Card
             Container(
               padding: const EdgeInsets.all(20),

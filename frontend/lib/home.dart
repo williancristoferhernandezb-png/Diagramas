@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'backend_ui.dart';
 import 'solana_web.dart';
 import 'group.dart';
 import 'store.dart';
@@ -263,6 +264,7 @@ class GroupsTab extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
         children: [
+          const BackendBanner(),
           Row(
             children: [
               Avatar(s.name, size: 42),
@@ -981,6 +983,8 @@ class GroupCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
+                SyncChip(g),
+                if (g.syncState != SyncState.synced) const SizedBox(width: 8),
                 if (g.settled != null)
                   const Pill('Liquidado', textSecondary)
                 else if (g.checkInOpen && mine == MStatus.paid)
