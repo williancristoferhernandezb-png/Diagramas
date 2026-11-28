@@ -13,7 +13,8 @@ enum MStatus { invited, paid, flaked, attended }
 
 enum ActivityType { deposit, yield, vote, expense, penalty, settlement, info }
 
-enum BackendStatus { checking, online, offline }
+/// `unknown`: todavía no se consultó el backend (p. ej. en tests que montan la app sin `main`).
+enum BackendStatus { unknown, checking, online, offline }
 
 /// Estado de creación del bote en el backend.
 enum SyncState { none, pending, synced, failed }
@@ -129,10 +130,10 @@ class Group {
   Settlement? settled;
 
   // ── Sincronización con el backend ──
-  int? boteId;                      // id del bote en el servidor (null = no sincronizado)
+  int? boteId; // id del bote en el servidor (null = no sincronizado)
   SyncState syncState = SyncState.none;
   String? syncError;
-  double? onchainVault;             // saldo USDC leído del servidor
+  double? onchainVault; // saldo USDC leído del servidor
   bool vaultLoading = false;
   String? vaultError;
 
@@ -291,11 +292,11 @@ class AppStore extends ChangeNotifier {
   static const me = 'me';
 
   // ── Solana wallet real ──
-  bool walletConnected = false;   // ¿Phantom/Solflare conectado?
-  double solBalance = 0;          // Balance SOL real
-  double usdcBalance = 0;        // Balance USDC real (si aplica)
-  String? walletProvider;         // "Phantom", "Solflare", etc.
-  String? explorerUrl;            // Link al explorer de esta wallet
+  bool walletConnected = false; // ¿Phantom/Solflare conectado?
+  double solBalance = 0; // Balance SOL real
+  double usdcBalance = 0; // Balance USDC real (si aplica)
+  String? walletProvider; // "Phantom", "Solflare", etc.
+  String? explorerUrl; // Link al explorer de esta wallet
 
   final List<Group> groups = [];
   final List<Activity> feed = [];
@@ -303,13 +304,15 @@ class AppStore extends ChangeNotifier {
 
   // ── Backend (vault) ──
   final ApiClient api = ApiClient();
-  BackendStatus backendStatus = BackendStatus.checking;
-  bool bootDone = false;            // false mientras se consulta el arranque
+  BackendStatus backendStatus = BackendStatus.unknown;
+  bool bootDone = true; // pasa a false solo mientras corre el primer chequeo
   String? backendError;
 
   /// Consulta /api/status. Siempre termina (timeout corto) y libera la pantalla de arranque.
   Future<void> checkBackend() async {
     if (_disposed) return;
+    // Solo el primer chequeo bloquea con la pantalla de arranque; los reintentos usan el banner.
+    if (backendStatus == BackendStatus.unknown) bootDone = false;
     backendStatus = BackendStatus.checking;
     notifyListeners();
     try {
@@ -333,11 +336,7 @@ class AppStore extends ChangeNotifier {
     g.syncError = null;
     notifyListeners();
     try {
-      final res = await api.postJson('/api/bote/crear', {
-        'nombre': g.name,
-        'depositoUsdc': g.quota,
-        'multaPct': (g.penalty * 100).round(),
-      });
+      final res = await api.postJson('/api/bote/crear', {'nombre': g.name, 'depositoUsdc': g.quota, 'multaPct': (g.penalty * 100).round()});
       g.boteId = (res['boteId'] as num).toInt();
       g.syncState = SyncState.synced;
       backendStatus = BackendStatus.online;
@@ -701,21 +700,22 @@ class AppStore extends ChangeNotifier {
     if (fromWallet) {
       m.status = MStatus.paid;
       if (txSignature != null) {
-        final currLabel = g.currency == 'USDC'
-            ? '${usdcSpent?.toStringAsFixed(2) ?? "?"} USDC'
-            : '${solSpent?.toStringAsFixed(4) ?? "?"} SOL';
-        log(g, 'Aportaste ${usd(g.quota)} via Solana ($currLabel) · TX: ${_shortTx(txSignature)}',
-            Icons.savings, type: ActivityType.deposit, txSignature: txSignature);
+        final currLabel = g.currency == 'USDC' ? '${usdcSpent?.toStringAsFixed(2) ?? "?"} USDC' : '${solSpent?.toStringAsFixed(4) ?? "?"} SOL';
+        log(
+          g,
+          'Aportaste ${usd(g.quota)} via Solana ($currLabel) · TX: ${_shortTx(txSignature)}',
+          Icons.savings,
+          type: ActivityType.deposit,
+          txSignature: txSignature,
+        );
       } else {
-        log(g, 'Aportaste ${usd(g.quota)} → ya rinde en ${g.protocol}',
-            Icons.savings, type: ActivityType.deposit);
+        log(g, 'Aportaste ${usd(g.quota)} → ya rinde en ${g.protocol}', Icons.savings, type: ActivityType.deposit);
       }
     } else {
       if (balance < g.quota) return;
       balance -= g.quota;
       m.status = MStatus.paid;
-      log(g, 'Aportaste ${usd(g.quota)} → ya rinde en ${g.protocol}',
-          Icons.savings, type: ActivityType.deposit);
+      log(g, 'Aportaste ${usd(g.quota)} → ya rinde en ${g.protocol}', Icons.savings, type: ActivityType.deposit);
     }
     notifyListeners();
   }
@@ -748,9 +748,7 @@ class AppStore extends ChangeNotifier {
     }
     m.status = MStatus.flaked;
     if (!walletConnected && uid == me) balance += refund;
-    final txInfo = refundTxSignature != null
-        ? ' · TX: ${_shortTx(refundTxSignature)}'
-        : '';
+    final txInfo = refundTxSignature != null ? ' · TX: ${_shortTx(refundTxSignature)}' : '';
     log(
       g,
       '${uid == me ? 'Cancelaste asistencia' : '${m.name} canceló'}: ${usd(g.quota * g.penalty)} retenidos para el grupo$txInfo',
@@ -875,18 +873,14 @@ class AppStore extends ChangeNotifier {
 
     if (g.currency == 'USDC') {
       // Reembolso directo en USDC (1:1 con el monto en dólares)
-      final res = await SolanaWeb.requestRefundUSDC(
-        wallet,
-        e.amount,
-        reason: 'Gasto: ${e.desc} (${g.name})',
-      );
+      final res = await SolanaWeb.requestRefundUSDC(wallet, e.amount, reason: 'Gasto: ${e.desc} (${g.name})');
       if (_disposed || !walletConnected || !loggedIn) return;
       if (res['success'] == true) {
         final sig = res['signature'] as String?;
         e.txSignature = sig;
         log(
           g,
-          '💸 Reembolso on-chain: ${e.amount.toStringAsFixed(2)} USDC por ${e.desc} · TX: ${_shortTx(sig)}',
+          'Reembolso on-chain: ${e.amount.toStringAsFixed(2)} USDC por ${e.desc} · TX: ${_shortTx(sig)}',
           Icons.bolt,
           type: ActivityType.expense,
           txSignature: sig,
@@ -895,7 +889,7 @@ class AppStore extends ChangeNotifier {
       } else {
         log(
           g,
-          '⚠️ Reembolso en app (${e.desc}), sin TX on-chain: ${res['error'] ?? 'vault sin fondos'}',
+          'Reembolso en app (${e.desc}), sin TX on-chain: ${res['error'] ?? 'vault sin fondos'}',
           Icons.warning_amber_rounded,
           type: ActivityType.expense,
         );
@@ -905,18 +899,14 @@ class AppStore extends ChangeNotifier {
       // Reembolso en SOL (conversión demo: USDC × 0.005)
       final solAmount = e.amount * 0.005;
       if (solAmount <= 0) return;
-      final res = await SolanaWeb.requestRefund(
-        wallet,
-        solAmount,
-        reason: 'Gasto: ${e.desc} (${g.name})',
-      );
+      final res = await SolanaWeb.requestRefund(wallet, solAmount, reason: 'Gasto: ${e.desc} (${g.name})');
       if (_disposed || !walletConnected || !loggedIn) return;
       if (res['success'] == true) {
         final sig = res['signature'] as String?;
         e.txSignature = sig;
         log(
           g,
-          '💸 Reembolso on-chain: ${solAmount.toStringAsFixed(4)} SOL por ${e.desc} · TX: ${_shortTx(sig)}',
+          'Reembolso on-chain: ${solAmount.toStringAsFixed(4)} SOL por ${e.desc} · TX: ${_shortTx(sig)}',
           Icons.bolt,
           type: ActivityType.expense,
           txSignature: sig,
@@ -925,7 +915,7 @@ class AppStore extends ChangeNotifier {
       } else {
         log(
           g,
-          '⚠️ Reembolso en app (${e.desc}), sin TX on-chain: ${res['error'] ?? 'vault sin fondos'}',
+          'Reembolso en app (${e.desc}), sin TX on-chain: ${res['error'] ?? 'vault sin fondos'}',
           Icons.warning_amber_rounded,
           type: ActivityType.expense,
         );
@@ -973,9 +963,7 @@ class AppStore extends ChangeNotifier {
     final s = g.computeSettlement(projectPendingAsFlaked: true, txSignature: txSignature);
     g.settled = s;
     if (!walletConnected && g.maybeMember(me)?.status == MStatus.attended) balance += s.perAttendee;
-    final txSuffix = txSignature != null
-        ? ' · ${settledSOL?.toStringAsFixed(4) ?? ''} SOL · TX: ${_shortTx(txSignature)}'
-        : '';
+    final txSuffix = txSignature != null ? ' · ${settledSOL?.toStringAsFixed(4) ?? ''} SOL · TX: ${_shortTx(txSignature)}' : '';
     log(
       g,
       'Bote cerrado: ${usd(s.perAttendee)} enviados a cada asistente$txSuffix',

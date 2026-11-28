@@ -26,13 +26,16 @@ class _HomeShellState extends State<HomeShell> {
     final wideRail = width >= 1200;
     final actionBadge = s.totalActionItems;
 
-    final body = IndexedStack(
-      index: _tab,
-      children: [
-        GroupsTab(onCreateGroup: _openCreate, onOpenActivity: () => setState(() => _tab = 1)),
-        const ActivityTab(),
-        const ProfileTab(),
-      ],
+    final body = AmbientGlow(
+      intensity: 0.7,
+      child: IndexedStack(
+        index: _tab,
+        children: [
+          GroupsTab(onCreateGroup: _openCreate, onOpenActivity: () => setState(() => _tab = 1)),
+          const ActivityTab(),
+          const ProfileTab(),
+        ],
+      ),
     );
 
     if (desktop) {
@@ -52,24 +55,7 @@ class _HomeShellState extends State<HomeShell> {
                       padding: EdgeInsets.symmetric(horizontal: wideRail ? 18 : 12, vertical: 18),
                       child: Row(
                         mainAxisAlignment: wideRail ? MainAxisAlignment.start : MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            width: 34,
-                            height: 34,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(gradient: grad, borderRadius: BorderRadius.circular(10)),
-                            child: const Icon(Icons.savings_rounded, color: Colors.white, size: 20),
-                          ),
-                          if (wideRail) ...[
-                            const SizedBox(width: 10),
-                            const Expanded(
-                              child: GradText(
-                                'SplitYield',
-                                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.4),
-                              ),
-                            ),
-                          ],
-                        ],
+                        children: [if (wideRail) const Flexible(child: BrandLockup(size: 30)) else const BrandMark(size: 34)],
                       ),
                     ),
                     Padding(
@@ -78,10 +64,7 @@ class _HomeShellState extends State<HomeShell> {
                         width: double.infinity,
                         child: wideRail
                             ? FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size(44, 44),
-                                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                                ),
+                                style: FilledButton.styleFrom(minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 14)),
                                 onPressed: _openCreate,
                                 icon: const Icon(Icons.add_rounded, size: 20),
                                 label: const Text('Nuevo bote', style: TextStyle(fontSize: 14)),
@@ -122,9 +105,10 @@ class _HomeShellState extends State<HomeShell> {
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                                     ),
-                                    Text(s.walletConnected
-                                        ? '${s.solBalance.toStringAsFixed(4)} SOL'
-                                        : '${usd(s.balance)} disp.', style: tabularStyle.copyWith(color: yieldMint, fontSize: 11.5)),
+                                    Text(
+                                      s.walletConnected ? '${s.solBalance.toStringAsFixed(4)} SOL' : '${usd(s.balance)} disp.',
+                                      style: tabularStyle.copyWith(color: yieldMint, fontSize: 11.5),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -145,11 +129,7 @@ class _HomeShellState extends State<HomeShell> {
     return Scaffold(
       body: body,
       floatingActionButton: _tab == 0
-          ? FloatingActionButton.extended(
-              onPressed: _openCreate,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Nuevo bote', style: TextStyle(fontWeight: FontWeight.w700)),
-            )
+          ? FloatingActionButton.extended(onPressed: _openCreate, icon: const Icon(Icons.add_rounded), label: const Text('Nuevo bote'))
           : null,
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
@@ -163,16 +143,19 @@ class _HomeShellState extends State<HomeShell> {
               icon: Badge(isLabelVisible: actionBadge > 0, label: Text('$actionBadge'), child: const Icon(Icons.groups_outlined)),
               selectedIcon: Badge(isLabelVisible: actionBadge > 0, label: Text('$actionBadge'), child: const Icon(Icons.groups_rounded)),
               label: 'Botes',
+              tooltip: '',
             ),
             const NavigationDestination(
               icon: Icon(Icons.notifications_none_rounded),
               selectedIcon: Icon(Icons.notifications_rounded),
               label: 'Actividad',
+              tooltip: '',
             ),
             const NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),
               selectedIcon: Icon(Icons.person_rounded),
               label: 'Perfil',
+              tooltip: '',
             ),
           ],
         ),
@@ -192,9 +175,9 @@ class _HomeShellState extends State<HomeShell> {
           child: Container(
             padding: EdgeInsets.symmetric(horizontal: wide ? 12 : 0, vertical: 11),
             decoration: BoxDecoration(
-              color: selected ? accentPrimary.withValues(alpha: 0.16) : Colors.transparent,
+              color: selected ? Colors.white.withValues(alpha: 0.07) : Colors.transparent,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: selected ? accentPrimary.withValues(alpha: 0.3) : Colors.transparent),
+              border: Border.all(color: selected ? borderSubtle : Colors.transparent),
             ),
             child: Row(
               mainAxisAlignment: wide ? MainAxisAlignment.start : MainAxisAlignment.center,
@@ -273,22 +256,17 @@ class GroupsTab extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Hola,', style: TextStyle(color: textSecondary, fontSize: 13)),
+                    const Text('Hola,', style: TextStyle(color: textSecondary, fontSize: 13.5, letterSpacing: -0.1)),
                     Text(
                       s.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.3),
+                      style: const TextStyle(fontFamily: fontDisplay, fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.5),
                     ),
                   ],
                 ),
               ),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 12)),
-                onPressed: () => _openJoinModal(context),
-                icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-                label: const Text('Unirme', style: TextStyle(fontSize: 13)),
-              ),
+              const NetworkPill(label: 'Devnet'),
               if (showHeaderCreate) ...[
                 const SizedBox(width: 8),
                 FilledButton.icon(
@@ -300,14 +278,17 @@ class GroupsTab extends StatelessWidget {
               ],
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 20),
           _portfolioHero(context, s),
-          const SizedBox(height: 24),
+          const SizedBox(height: 30),
           Row(
             children: [
-              const Text('Tus botes', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -0.2)),
+              const Text('Tus botes', style: sectionTitleStyle),
               const SizedBox(width: 8),
-              Pill('${s.groups.length}', textSecondary),
+              Text(
+                '${s.groups.length}',
+                style: tabularStyle.copyWith(color: textMuted, fontSize: 17, fontWeight: FontWeight.w600),
+              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -357,234 +338,149 @@ class GroupsTab extends StatelessWidget {
 
   Widget _portfolioHero(BuildContext context, AppStore s) {
     final real = s.walletConnected;
-    final unit = real ? 'SOL' : 'USDC';
     final displayBalance = real ? s.solBalance : s.balance;
     final displayLocked = real ? 0.0 : s.lockedInGroups;
     final displayYield = real ? 0.0 : s.totalYield;
-    final displayTotal = real ? s.solBalance : s.totalPortfolio;
     final groupCount = real ? 0 : s.activeGroupsCount;
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(28),
         gradient: heroCardGradient,
-        border: Border.all(color: real ? accentPrimary.withValues(alpha: 0.30) : Colors.transparent),
+        border: Border.all(color: borderSubtle),
+        boxShadow: [BoxShadow(color: solPurple.withValues(alpha: 0.10), blurRadius: 40, offset: const Offset(0, 16))],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  real ? 'Balance Solana (Devnet)' : 'Patrimonio total',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
-                ),
-              ),
-              const SizedBox(width: 8),
-              if (!real)
-                Flexible(child: Pill('+${usd(displayYield, 4)}', yieldMint, icon: Icons.trending_up_rounded)),
+              Expanded(child: Text(real ? 'BALANCE EN DEVNET' : 'PATRIMONIO TOTAL', style: overlineStyle)),
               if (real)
-                Flexible(
-                  child: Pill(
-                    s.walletProvider ?? 'Wallet',
-                    accentPrimary,
-                    icon: Icons.account_balance_wallet_rounded,
-                  ),
-                ),
+                Pill(s.walletProvider ?? 'Wallet', accentPrimary, icon: Icons.account_balance_wallet_rounded)
+              else
+                const NetworkPill(label: 'USDC'),
             ],
           ),
-          const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
+          const SizedBox(height: 12),
+          _HeroAmount(
+            value: real ? s.solBalance.toStringAsFixed(4) : usd(s.totalPortfolio).substring(1),
+            prefix: real ? '' : '\$',
+            unit: real ? 'SOL' : 'USDC',
+          ),
+          const SizedBox(height: 10),
+          if (!real)
+            Row(
               children: [
+                const Icon(Icons.arrow_upward_rounded, size: 14, color: yieldMint),
+                const SizedBox(width: 3),
                 Text(
-                  real ? displayTotal.toStringAsFixed(4) : usd(displayTotal),
-                  style: tabularStyle.copyWith(fontSize: 36, fontWeight: FontWeight.w800, letterSpacing: -1.0),
+                  '+${usd(displayYield, 4)}',
+                  style: tabularStyle.copyWith(color: yieldMint, fontSize: 13.5, fontWeight: FontWeight.w600),
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  unit,
-                  style: const TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
+                const SizedBox(width: 6),
+                const Flexible(
+                  child: Text(
+                    'rendimiento acumulado',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: textSecondary, fontSize: 13.5),
+                  ),
+                ),
+              ],
+            )
+          else
+            Text(
+              s.wallet.length > 10 ? '${s.wallet.substring(0, 4)}…${s.wallet.substring(s.wallet.length - 4)}' : s.wallet,
+              style: monoStyle.copyWith(color: textSecondary, fontSize: 13),
+            ),
+          const SizedBox(height: 18),
+          Container(height: 1, color: borderSubtle),
+          const SizedBox(height: 14),
+          IntrinsicHeight(
+            child: Row(
+              children: [
+                Expanded(
+                  child: _HeroStat(
+                    label: real ? 'SOL disponible' : 'Disponible',
+                    value: real ? '${displayBalance.toStringAsFixed(4)} SOL' : usd(displayBalance),
+                  ),
+                ),
+                Container(width: 1, color: borderSubtle, margin: const EdgeInsets.symmetric(horizontal: 14)),
+                Expanded(
+                  child: _HeroStat(
+                    label: real ? 'Red' : 'En botes · $groupCount',
+                    value: real ? 'Solana Devnet' : usd(displayLocked),
+                    valueColor: real ? textPrimary : yieldMint,
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.24),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: borderSubtle),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        real ? 'SOL disponible' : 'Saldo disponible',
-                        style: const TextStyle(color: textSecondary, fontSize: 11.5),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        real ? '${displayBalance.toStringAsFixed(4)} SOL' : usd(displayBalance),
-                        style: tabularStyle.copyWith(fontSize: 16, fontWeight: FontWeight.w700),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.24),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: borderSubtle),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        real ? 'Red' : 'En botes ($groupCount)',
-                        style: const TextStyle(color: textSecondary, fontSize: 11.5),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        real ? 'Devnet ✓' : usd(displayLocked),
-                        style: tabularStyle.copyWith(
-                          fontSize: real ? 14 : 16,
-                          fontWeight: FontWeight.w700,
-                          color: yieldMint,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
           if (real && s.solBalance == 0) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.orange.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.orange.withValues(alpha: 0.3)),
+                color: statusWarn.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: statusWarn.withValues(alpha: 0.22)),
               ),
               child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 20),
+                  Icon(Icons.info_outline_rounded, color: statusWarn, size: 18),
                   SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      '⚠️ Tu wallet tiene 0 SOL. Necesitas SOL de prueba del Faucet de Solana para hacer transacciones.',
-                      style: TextStyle(color: Colors.orange, fontSize: 12),
+                      'Tu wallet no tiene SOL. Pide SOL de prueba en el faucet para poder firmar transacciones.',
+                      style: TextStyle(color: textSecondary, fontSize: 12.5, height: 1.4),
                     ),
                   ),
                 ],
               ),
             ),
           ],
-          const SizedBox(height: 14),
-          if (real)
-            Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: Colors.purple.withValues(alpha: 0.15),
-                          side: const BorderSide(color: Colors.purple),
-                          minimumSize: const Size(0, 42),
+          const SizedBox(height: 18),
+          // En pantallas anchas las acciones no se dispersan: ancho máximo y alineadas a la izquierda.
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: real
+                    ? [
+                        _ActionCircle(
+                          icon: Icons.water_drop_rounded,
+                          label: 'Faucet',
+                          onTap: () {
+                            SolanaWeb.openUrl('https://faucet.solana.com');
+                            snack(context, 'Pega tu dirección en el faucet, pide SOL y vuelve a tocar Actualizar.');
+                          },
                         ),
-                        onPressed: () {
-                          SolanaWeb.openUrl('https://faucet.solana.com');
-                          snack(context, '🌐 Abre el Faucet, inicia sesión con GitHub, pega tu dirección y pide SOL. Luego toca "Actualizar ◎"');
-                        },
-                        icon: const Icon(Icons.water_drop_rounded, size: 18, color: Colors.purple),
-                        label: const Text('Faucet SOL', style: TextStyle(color: Colors.purple, fontSize: 12)),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: yieldMint.withValues(alpha: 0.12),
-                          side: const BorderSide(color: yieldMint),
-                          minimumSize: const Size(0, 42),
-                        ),
-                        onPressed: () => _refreshBalance(context),
-                        icon: const Icon(Icons.refresh_rounded, size: 18, color: yieldMint),
-                        label: const Text('Actualizar ◎', style: TextStyle(color: yieldMint, fontSize: 12)),
-                      ),
-                    ),
-                  ],
-                ),
-                if (s.solBalance == 0) ...[
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: Colors.orange.withValues(alpha: 0.12),
-                        side: const BorderSide(color: Colors.orange),
-                        minimumSize: const Size(0, 38),
-                      ),
-                      onPressed: () {
-                        s.simulateAirdrop(2.0);
-                        snack(context, '🧪 +2.0 SOL (simulado para pruebas) — Para SOL real usa el Faucet');
-                      },
-                      icon: const Icon(Icons.science_rounded, size: 16, color: Colors.orange),
-                      label: const Text('🧪 Airdrop Demo (2 SOL)', style: TextStyle(color: Colors.orange, fontSize: 12)),
-                    ),
-                  ),
-                ],
-              ],
-            )
-          else
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: Colors.white.withValues(alpha: 0.06),
-                      side: const BorderSide(color: borderStrong),
-                      minimumSize: const Size(0, 42),
-                    ),
-                    onPressed: () => _addFunds(context),
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Recargar'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: Colors.white.withValues(alpha: 0.06),
-                      side: const BorderSide(color: borderStrong),
-                      minimumSize: const Size(0, 42),
-                    ),
-                    onPressed: () => _receive(context),
-                    icon: const Icon(Icons.qr_code_rounded, size: 18),
-                    label: const Text('Recibir'),
-                  ),
-                ),
-              ],
+                        _ActionCircle(icon: Icons.refresh_rounded, label: 'Actualizar', onTap: () => _refreshBalance(context)),
+                        if (s.solBalance == 0)
+                          _ActionCircle(
+                            icon: Icons.science_rounded,
+                            label: 'Airdrop demo',
+                            onTap: () {
+                              s.simulateAirdrop(2.0);
+                              snack(context, '+2 SOL simulados para pruebas. Para SOL real usa el faucet.');
+                            },
+                          ),
+                        if (s.explorerUrl != null)
+                          _ActionCircle(icon: Icons.open_in_new_rounded, label: 'Explorer', onTap: () => SolanaWeb.openUrl(s.explorerUrl!)),
+                      ]
+                    : [
+                        _ActionCircle(icon: Icons.add_rounded, label: 'Recargar', primary: true, onTap: () => _addFunds(context)),
+                        _ActionCircle(icon: Icons.qr_code_rounded, label: 'Recibir', onTap: () => _receive(context)),
+                        _ActionCircle(icon: Icons.qr_code_scanner_rounded, label: 'Unirme', onTap: () => _openJoinModal(context)),
+                      ],
+              ),
             ),
+          ),
         ],
       ),
     );
@@ -594,18 +490,19 @@ class GroupsTab extends StatelessWidget {
   Future<void> _refreshBalance(BuildContext context) async {
     final s = Store.of(context);
     if (!s.walletConnected || s.wallet.isEmpty) return;
-    snack(context, '🔄 Consultando balance en Solana Devnet...');
+    snack(context, 'Consultando balance en Solana Devnet…');
     try {
       final result = await SolanaWeb.getBalance(s.wallet);
       final sol = (result['sol'] as num?)?.toDouble() ?? 0.0;
       s.updateBalances(sol: sol);
       if (context.mounted) {
-        snack(context, sol > 0
-            ? '✅ Balance actualizado: ${sol.toStringAsFixed(4)} SOL'
-            : '⚠️ Balance: 0 SOL — Usa el Faucet para obtener SOL de prueba');
+        snack(
+          context,
+          sol > 0 ? 'Balance actualizado: ${sol.toStringAsFixed(4)} SOL' : 'Tu balance sigue en 0 SOL. Usa el faucet para obtener SOL de prueba.',
+        );
       }
     } catch (e) {
-      if (context.mounted) snack(context, '❌ Error al consultar: $e');
+      if (context.mounted) snack(context, 'No se pudo consultar el balance: $e');
     }
   }
 
@@ -767,7 +664,11 @@ class GroupsTab extends StatelessWidget {
                   const SizedBox(height: 14),
                   Container(
                     padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(color: surface1, borderRadius: BorderRadius.circular(14)),
+                    decoration: BoxDecoration(
+                      color: surface1,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: borderSubtle),
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -942,23 +843,13 @@ class GroupCard extends StatelessWidget {
     return HoverCard(
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => GroupScreen(g))),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: surface2,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: borderSubtle),
-                  ),
-                  child: GroupGlyph(g.kind, size: 44),
-                ),
+                GroupGlyph(g.kind, size: 46),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -968,13 +859,13 @@ class GroupCard extends StatelessWidget {
                         g.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: -0.2),
+                        style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, letterSpacing: -0.3),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 3),
                       Text(
                         g.settled != null
                             ? 'Repartido: ${usd(g.settled!.perAttendee)} c/u · ${g.protocol}'
-                            : '${formatCountdown(g.date)} · ${g.protocol} ${(g.apy * 100).toStringAsFixed(1)}% anual',
+                            : '${formatCountdown(g.date)} · ${g.protocol} ${(g.apy * 100).toStringAsFixed(1)}%',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: textSecondary, fontSize: 12.5),
@@ -995,7 +886,7 @@ class GroupCard extends StatelessWidget {
                   const Pill('Rindiendo', yieldMint),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 18),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -1005,7 +896,16 @@ class GroupCard extends StatelessWidget {
                     spacing: 8,
                     runSpacing: 4,
                     children: [
-                      Text(usd(g.vault), style: tabularStyle.copyWith(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+                      Text(
+                        usd(g.vault),
+                        style: tabularStyle.copyWith(
+                          fontFamily: fontDisplay,
+                          fontSize: 28,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.8,
+                          height: 1,
+                        ),
+                      ),
                       Padding(
                         padding: const EdgeInsets.only(bottom: 3),
                         child: Text(
@@ -1018,20 +918,21 @@ class GroupCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 SizedBox(
-                  width: 22.0 * g.members.length.clamp(1, 5) + 12,
+                  width: 24.0 * g.members.length.clamp(1, 5) + 8,
                   height: 30,
                   child: Stack(
                     children: [
                       for (var i = 0; i < g.members.length.clamp(0, 5); i++)
                         Positioned(
-                          left: i * 22.0,
+                          left: i * 24.0,
                           child: Avatar(
                             g.members[i].name,
                             size: 30,
                             dim: g.members[i].status == MStatus.invited,
+                            // Aro transparente en pendientes: mantiene el separador al apilarse.
                             ringColor: g.members[i].status == MStatus.flaked
                                 ? statusDanger
-                                : (g.members[i].status == MStatus.paid || g.members[i].status == MStatus.attended ? yieldMint : null),
+                                : (g.members[i].status == MStatus.paid || g.members[i].status == MStatus.attended ? yieldMint : Colors.transparent),
                           ),
                         ),
                     ],
@@ -1040,30 +941,20 @@ class GroupCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(99),
-              child: LinearProgressIndicator(
-                minHeight: 5,
-                value: g.members.isEmpty ? 0 : g.committed / g.members.length,
-                color: yieldGreen,
-                backgroundColor: borderSubtle,
-              ),
-            ),
+            GradientProgress(value: g.members.isEmpty ? 0 : g.committed / g.members.length),
             const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
                   child: Text(
-                    flakers > 0
-                        ? '${g.committed}/${g.members.length} activos · $flakers baja(s)'
-                        : '${g.committed}/${g.members.length} aportaron',
+                    flakers > 0 ? '${g.committed}/${g.members.length} activos · $flakers baja(s)' : '${g.committed}/${g.members.length} aportaron',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: textMuted, fontSize: 12),
                   ),
                 ),
                 const SizedBox(width: 8),
-                Pill('${(g.penalty * 100).round()}% ret.', flakers > 0 ? statusWarn : textSecondary, icon: Icons.shield_outlined),
+                Pill('Garantía ${(g.penalty * 100).round()}%', flakers > 0 ? statusWarn : textSecondary, icon: Icons.shield_outlined),
               ],
             ),
             if (g.settled == null && (pendingVotes > 0 || pendingApprovals > 0)) ...[
@@ -1072,8 +963,18 @@ class GroupCard extends StatelessWidget {
                 spacing: 6,
                 runSpacing: 6,
                 children: [
-                  if (pendingVotes > 0) Pill('$pendingVotes votación pendiente', accentPrimary, icon: Icons.how_to_vote_outlined),
-                  if (pendingApprovals > 0) Pill('$pendingApprovals gasto por aprobar', statusWarn, icon: Icons.receipt_long_outlined),
+                  if (pendingVotes > 0)
+                    Pill(
+                      pendingVotes == 1 ? '1 votación pendiente' : '$pendingVotes votaciones pendientes',
+                      accentPrimary,
+                      icon: Icons.how_to_vote_outlined,
+                    ),
+                  if (pendingApprovals > 0)
+                    Pill(
+                      pendingApprovals == 1 ? '1 gasto por aprobar' : '$pendingApprovals gastos por aprobar',
+                      statusWarn,
+                      icon: Icons.receipt_long_outlined,
+                    ),
                 ],
               ),
             ],
@@ -1153,15 +1054,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(99),
-                        child: LinearProgressIndicator(
-                          minHeight: 4,
-                          value: i <= _step ? 1 : 0,
-                          color: i == _step ? yieldMint : accentPrimary,
-                          backgroundColor: borderSubtle,
-                        ),
-                      ),
+                      GradientProgress(value: i <= _step ? 1 : 0, height: 4),
                       const SizedBox(height: 5),
                       Text(
                         label,
@@ -1238,7 +1131,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         children: [
           for (final MapEntry(key: e, value: (label, icon, _)) in groupKinds.entries)
             ChoiceChip(
-              avatar: Icon(icon, size: 16, color: _kind == e ? Colors.white : textSecondary),
+              avatar: Icon(icon, size: 16, color: _kind == e ? bgCanvas : textSecondary),
               label: Text(label),
               selected: _kind == e,
               onSelected: (_) => setState(() {
@@ -1360,10 +1253,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
           child: SwitchListTile(
             value: _payNow && hasFunds,
             onChanged: hasFunds ? (v) => setState(() => _payNow = v) : null,
-            title: Text(
-              'Aportar mi cuota al crear (${usd(_quota, 0)} USDC)',
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-            ),
+            title: Text('Aportar mi cuota al crear (${usd(_quota, 0)} USDC)', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
             subtitle: Text(
               hasFunds
                   ? 'Disponible: ${usd(s.balance)} · empieza a rendir desde el segundo 1'
@@ -1423,7 +1313,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                       children: [
                         Text(
                           _name.text.trim().isEmpty ? 'Tu próximo plan' : _name.text.trim(),
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.3),
                         ),
                         Text(
                           '${formatCountdown(_date)} · $_protocol ${(apy * 100).toStringAsFixed(1)}% anual',
@@ -1436,10 +1326,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
               ),
               const SizedBox(height: 14),
               Text(usd(n * _quota), style: tabularStyle.copyWith(fontSize: 26, fontWeight: FontWeight.w800)),
-              Text(
-                '+${usd(projected)} rendimiento estimado · $n participantes',
-                style: tabularStyle.copyWith(color: yieldMint, fontSize: 12.5),
-              ),
+              Text('+${usd(projected)} rendimiento estimado · $n participantes', style: tabularStyle.copyWith(color: yieldMint, fontSize: 12.5)),
             ],
           ),
         ),
@@ -1656,9 +1543,7 @@ class ProfileTab extends StatelessWidget {
                     leading: const Icon(Icons.account_balance_wallet_outlined),
                     title: const Text('Tu cuenta (Solana)'),
                     subtitle: Text(shortWallet, style: monoStyle.copyWith(color: textSecondary, fontSize: 12.5)),
-                    onTap: s.walletConnected && s.explorerUrl != null
-                        ? () => SolanaWeb.openUrl(s.explorerUrl!)
-                        : null,
+                    onTap: s.walletConnected && s.explorerUrl != null ? () => SolanaWeb.openUrl(s.explorerUrl!) : null,
                     trailing: IconButton(
                       tooltip: 'Copiar dirección',
                       icon: const Icon(Icons.copy_rounded, size: 19),
@@ -1777,11 +1662,21 @@ class ProfileTab extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: textSecondary, fontSize: 12)),
-          const SizedBox(height: 4),
           Text(
-            val,
-            style: tabularStyle.copyWith(fontSize: 18, fontWeight: FontWeight.w800, color: color),
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: textSecondary, fontSize: 12),
+          ),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              val,
+              maxLines: 1,
+              style: tabularStyle.copyWith(fontFamily: fontDisplay, fontSize: 21, fontWeight: FontWeight.w700, color: color, letterSpacing: -0.5),
+            ),
           ),
         ],
       ),
@@ -1821,4 +1716,120 @@ class ProfileTab extends StatelessWidget {
       ),
     ).whenComplete(ctl.dispose);
   }
+}
+
+/// Cifra principal del hero: centavos atenuados y unidad pequeña, como Apple Wallet.
+class _HeroAmount extends StatelessWidget {
+  final String value, prefix, unit;
+  const _HeroAmount({required this.value, required this.prefix, required this.unit});
+  @override
+  Widget build(BuildContext context) {
+    final dot = value.indexOf('.');
+    final whole = dot < 0 ? value : value.substring(0, dot);
+    final frac = dot < 0 ? '' : value.substring(dot);
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Text.rich(
+            TextSpan(
+              children: [
+                if (prefix.isNotEmpty)
+                  TextSpan(
+                    text: prefix,
+                    style: const TextStyle(color: textSecondary),
+                  ),
+                TextSpan(text: whole),
+                TextSpan(
+                  text: frac,
+                  style: const TextStyle(color: textMuted),
+                ),
+              ],
+            ),
+            style: heroNumberStyle,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            unit,
+            style: const TextStyle(color: textSecondary, fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: 0.2),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroStat extends StatelessWidget {
+  final String label, value;
+  final Color valueColor;
+  const _HeroStat({required this.label, required this.value, this.valueColor = textPrimary});
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: textSecondary, fontSize: 12.5),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        value,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: tabularStyle.copyWith(fontSize: 17, fontWeight: FontWeight.w600, color: valueColor, letterSpacing: -0.3),
+      ),
+    ],
+  );
+}
+
+/// Acción circular con etiqueta debajo (patrón de wallets como Phantom o Apple Wallet).
+class _ActionCircle extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool primary;
+  const _ActionCircle({required this.icon, required this.label, required this.onTap, this.primary = false});
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: label,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: SizedBox(
+          width: 76,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: primary ? textPrimary : Colors.white.withValues(alpha: 0.07),
+                  border: primary ? null : Border.all(color: borderSubtle),
+                ),
+                child: Icon(icon, size: 22, color: primary ? bgCanvas : textPrimary),
+              ),
+              const SizedBox(height: 7),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: textSecondary),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }

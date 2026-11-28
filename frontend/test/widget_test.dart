@@ -86,13 +86,13 @@ void main() {
     addTearDown(t.view.reset);
     final store = AppStore();
     await t.pumpWidget(SplitYieldApp(store: store));
-    await t.tap(find.text('Demo'));
+    await t.tap(find.text('Probar demo'));
     await t.pumpAndSettle();
-    expect(find.text('Patrimonio total'), findsOneWidget);
+    expect(find.text('PATRIMONIO TOTAL'), findsOneWidget);
     expect(find.text('Viaje a Tulum'), findsOneWidget);
     await t.tap(find.text('Viaje a Tulum'));
     await t.pumpAndSettle();
-    expect(find.text('Escudo Anti-Cancelación'), findsOneWidget);
+    expect(find.text('Escudo anti-cancelación'), findsOneWidget);
     expect(find.text('Votaciones rápidas (Pollar)'), findsOneWidget);
     expect(t.takeException(), isNull);
     store.dispose();
