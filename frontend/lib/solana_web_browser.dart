@@ -7,6 +7,9 @@ library;
 import 'dart:convert';
 import 'dart:js_interop';
 
+@JS('solanaSetBackendBase')
+external void _jsSetBackendBase(JSString url);
+
 @JS('solanaDetect')
 external JSString _jsDetect();
 
@@ -74,6 +77,13 @@ class SolanaWeb {
   SolanaWeb._();
 
   static const String vaultAddress = 'EPC7ubtrFKsYAKrtcooeq73gN9U3tJgDMskfvHkZmBqP';
+
+  /// Hace que el bridge JS use el mismo backend que el cliente Dart.
+  static void setBackendBase(String url) {
+    try {
+      _jsSetBackendBase(url.toJS);
+    } catch (_) {}
+  }
 
   static Map<String, dynamic> detect() {
     try {

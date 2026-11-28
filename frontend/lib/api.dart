@@ -23,13 +23,19 @@ class ApiException implements Exception {
   String toString() => 'ApiException($kind, $statusCode): $message';
 }
 
+/// Acepta la URL con o sin esquema y quita las barras finales.
+String normalizeBaseUrl(String raw) {
+  final url = raw.trim().replaceAll(RegExp(r'/+$'), '');
+  return url.contains('://') ? url : 'https://$url';
+}
+
 /// Resuelve la URL base del backend.
 /// - `--dart-define=API_BASE_URL=...` gana siempre.
 /// - Web: mismo host que sirve la app, puerto 3456 (igual que solana_bridge.js).
 /// - Android emulador: 10.0.2.2 apunta al localhost de la máquina anfitriona.
 String resolveApiBaseUrl() {
   const fromEnv = String.fromEnvironment('API_BASE_URL');
-  if (fromEnv.isNotEmpty) return fromEnv;
+  if (fromEnv.isNotEmpty) return normalizeBaseUrl(fromEnv);
   if (kIsWeb) {
     final host = Uri.base.host.isEmpty ? 'localhost' : Uri.base.host;
     return 'http://$host:3456';

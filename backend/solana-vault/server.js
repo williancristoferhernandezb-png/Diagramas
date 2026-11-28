@@ -22,6 +22,9 @@ app.use((req, res, next) => {
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Health check para el hosting: no llama a Solana, así un RPC lento no tumba el servicio.
+app.get('/healthz', (req, res) => res.json({ ok: true }));
+
 // ═══════════════════════════════════════════
 //  CONEXIÓN REAL A SOLANA DEVNET
 //  Intentamos varios RPCs para airdrop
@@ -37,6 +40,19 @@ const connection = new Connection(RPC_URLS[0], 'confirmed');
 //  PERSISTIR WALLET (no crear nueva cada vez)
 // ═══════════════════════════════════════════
 const WALLET_FILE = path.join(__dirname, '.admin-wallet.json');
+
+// En producción la clave llega por variable de entorno (el disco del hosting es efímero).
+// Formato: el mismo array JSON de 64 números que guarda .admin-wallet.json.
+function loadWalletFromEnv() {
+  const raw = process.env.ADMIN_WALLET_SECRET;
+  if (!raw) return null;
+  try {
+    return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(raw)));
+  } catch (e) {
+    // Sin detalles del error: podría incluir parte de la clave en los logs.
+    throw new Error('ADMIN_WALLET_SECRET inválida: se espera un array JSON de 64 números.');
+  }
+}
 
 function saveWallet(keypair) {
   fs.writeFileSync(WALLET_FILE, JSON.stringify(Array.from(keypair.secretKey)));
@@ -129,9 +145,13 @@ let serverState = {
   txLog: [],               // Historial de transacciones
 };
 
-// Cargar wallet guardada al iniciar (o generar una nueva local si no existe)
-const savedWallet = loadWallet();
-if (savedWallet) {
+// Wallet admin: variable de entorno > archivo local > nueva.
+const envWallet = loadWalletFromEnv();
+const savedWallet = envWallet ? null : loadWallet();
+if (envWallet) {
+  serverState.adminWallet = envWallet;
+  logTx('info', `Wallet admin cargada de ADMIN_WALLET_SECRET: ${envWallet.publicKey.toBase58()}`);
+} else if (savedWallet) {
   serverState.adminWallet = savedWallet;
   logTx('info', `Wallet admin cargada de archivo: ${savedWallet.publicKey.toBase58()}`);
 } else {
@@ -139,6 +159,13 @@ if (savedWallet) {
   serverState.adminWallet = freshWallet;
   saveWallet(freshWallet);
   logTx('info', `Wallet vault generada automáticamente en .admin-wallet.json: ${freshWallet.publicKey.toBase58()}`);
+  if (process.env.RENDER) logTx('warn', 'Define ADMIN_WALLET_SECRET: esta wallet se perderá en el próximo reinicio.');
+}
+
+// Mint USDC de prueba ya creado: evita repetir el setup tras cada reinicio.
+if (process.env.USDC_MINT) {
+  serverState.usdcMint = new PublicKey(process.env.USDC_MINT.trim());
+  logTx('info', `USDC mint cargado de USDC_MINT: ${serverState.usdcMint.toBase58()}`);
 }
 
 // ═══════════════════════════════════════════
@@ -1100,7 +1127,7 @@ function logTx(type, message, txHash = null) {
 // ═══════════════════════════════════════════
 //  START SERVER
 // ═══════════════════════════════════════════
-const PORT = 3456;
+const PORT = process.env.PORT || 3456;
 app.listen(PORT, () => {
   console.log(`\n🚀 SplitYield Backend REAL corriendo en http://localhost:${PORT}`);
   console.log(`📡 Conectado a Solana Devnet: ${RPC_URLS[0]}`);

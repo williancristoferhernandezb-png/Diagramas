@@ -10,6 +10,11 @@ ApiClient _client(Future<http.Response> Function(http.Request) handler, {Duratio
     ApiClient(baseUrl: 'http://test.local:3456', timeout: timeout, client: MockClient(handler));
 
 void main() {
+  test('normaliza la URL del backend (esquema y barra final)', () {
+    expect(normalizeBaseUrl('splityield.onrender.com/'), 'https://splityield.onrender.com');
+    expect(normalizeBaseUrl(' http://localhost:3456 '), 'http://localhost:3456');
+  });
+
   test('devuelve el JSON cuando la respuesta es 200', () async {
     final api = _client((_) async => http.Response(jsonEncode({'connected': true, 'slot': 42}), 200));
     final res = await api.getJson('/api/status');
