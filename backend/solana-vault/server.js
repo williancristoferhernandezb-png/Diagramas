@@ -1360,19 +1360,19 @@ function calculateSimulatedYield(state) {
 }
 
 // ── Depositar fondos de un bote en Lulo ──
-app.post('/api/lulo/deposit', async (req, res) => {
+app.post('/api/lulo/deposit', requireAdmin, async (req, res) => {
   try {
     const { boteId, amount } = req.body;
     if (!boteId) return res.status(400).json({ error: 'boteId requerido' });
-    
+
     const usdcAmount = Number(amount) || 0;
     if (usdcAmount <= 0) return res.status(400).json({ error: 'amount debe ser > 0' });
 
     const state = getYieldState(boteId);
 
     if (IS_MAINNET && LULO_API_KEY) {
+      if (!serverState.adminWallet) return res.status(503).json({ error: 'Wallet del servidor no configurada' });
       // ── MAINNET: Llamada real a Lulo API ──
-      const fetch = (await import('node-fetch')).default;
       const depositResp = await fetch(`${LULO_BASE_URL}/v1/generate.transactions.deposit?priorityFee=50000`, {
         method: 'POST',
         headers: {
@@ -1380,7 +1380,7 @@ app.post('/api/lulo/deposit', async (req, res) => {
           'x-api-key': LULO_API_KEY,
         },
         body: JSON.stringify({
-          owner: adminWallet.publicKey.toString(),
+          owner: serverState.adminWallet.publicKey.toString(),
           mintAddress: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC Mainnet
           depositType: 'protected',
           amount: Math.round(usdcAmount * 1_000_000), // 6 decimales
@@ -1393,16 +1393,15 @@ app.post('/api/lulo/deposit', async (req, res) => {
       }
 
       const txData = await depositResp.json();
-      
+
       // Firmar y enviar la transacción generada por Lulo
-      // (txData contiene la transacción serializada)
       if (txData.transaction) {
         const txBuf = Buffer.from(txData.transaction, 'base64');
         const tx = Transaction.from(txBuf);
-        tx.sign(adminWallet);
+        tx.sign(serverState.adminWallet);
         const sig = await connection.sendRawTransaction(tx.serialize());
         await connection.confirmTransaction(sig, 'confirmed');
-        
+
         state.depositedInLulo += usdcAmount;
         state.depositedAt = Date.now();
         state.lastYieldCalc = Date.now();
@@ -1448,10 +1447,9 @@ app.get('/api/lulo/balance/:boteId', async (req, res) => {
     const { boteId } = req.params;
     const state = getYieldState(boteId);
 
-    if (IS_MAINNET && LULO_API_KEY) {
+    if (IS_MAINNET && LULO_API_KEY && serverState.adminWallet) {
       // ── MAINNET: Consultar cuenta real en Lulo ──
-      const fetch = (await import('node-fetch')).default;
-      const accResp = await fetch(`${LULO_BASE_URL}/v1/account/${adminWallet.publicKey.toString()}`, {
+      const accResp = await fetch(`${LULO_BASE_URL}/v1/account/${serverState.adminWallet.publicKey.toString()}`, {
         headers: {
           'Content-Type': 'application/json',
           'x-api-key': LULO_API_KEY,
@@ -1499,7 +1497,7 @@ app.get('/api/lulo/balance/:boteId', async (req, res) => {
 });
 
 // ── Retirar fondos de Lulo (al liquidar bote) ──
-app.post('/api/lulo/withdraw', async (req, res) => {
+app.post('/api/lulo/withdraw', requireAdmin, async (req, res) => {
   try {
     const { boteId } = req.body;
     if (!boteId) return res.status(400).json({ error: 'boteId requerido' });
@@ -1512,10 +1510,11 @@ app.post('/api/lulo/withdraw', async (req, res) => {
     // Calcular yield final
     calculateSimulatedYield(state);
     const totalToWithdraw = state.depositedInLulo + state.yieldEarned;
+    const yieldAmount = state.yieldEarned;
 
     if (IS_MAINNET && LULO_API_KEY) {
+      if (!serverState.adminWallet) return res.status(503).json({ error: 'Wallet del servidor no configurada' });
       // ── MAINNET: Retiro real de Lulo ──
-      const fetch = (await import('node-fetch')).default;
       const withdrawResp = await fetch(`${LULO_BASE_URL}/v1/generate.transactions.withdraw`, {
         method: 'POST',
         headers: {
@@ -1523,7 +1522,7 @@ app.post('/api/lulo/withdraw', async (req, res) => {
           'x-api-key': LULO_API_KEY,
         },
         body: JSON.stringify({
-          owner: adminWallet.publicKey.toString(),
+          owner: serverState.adminWallet.publicKey.toString(),
           mintAddress: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
           withdrawType: 'protected',
           amount: Math.round(totalToWithdraw * 1_000_000),
@@ -1539,7 +1538,7 @@ app.post('/api/lulo/withdraw', async (req, res) => {
       if (txData.transaction) {
         const txBuf = Buffer.from(txData.transaction, 'base64');
         const tx = Transaction.from(txBuf);
-        tx.sign(adminWallet);
+        tx.sign(serverState.adminWallet);
         const sig = await connection.sendRawTransaction(tx.serialize());
         await connection.confirmTransaction(sig, 'confirmed');
 
@@ -1552,7 +1551,7 @@ app.post('/api/lulo/withdraw', async (req, res) => {
         return res.json({
           success: true,
           withdrawn,
-          yieldEarned: state.yieldEarned,
+          yieldEarned: yieldAmount,
           signature: sig,
           protocol: 'Lulo',
         });
@@ -1561,7 +1560,6 @@ app.post('/api/lulo/withdraw', async (req, res) => {
 
     // ── DEVNET: Simulación de retiro ──
     const withdrawn = totalToWithdraw;
-    const yieldAmount = state.yieldEarned;
 
     state.depositedInLulo = 0;
     state.yieldEarned = 0;
@@ -1585,7 +1583,7 @@ app.post('/api/lulo/withdraw', async (req, res) => {
 });
 
 // ── Cambiar protocolo/estrategia de yield ──
-app.post('/api/lulo/strategy', (req, res) => {
+app.post('/api/lulo/strategy', requireAdmin, (req, res) => {
   const { boteId, protocol } = req.body;
   if (!boteId) return res.status(400).json({ error: 'boteId requerido' });
 
