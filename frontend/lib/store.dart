@@ -1,14 +1,18 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'solana_web.dart';
 
-// Estado en memoria + sincronización best-effort con el backend (vault on-chain).
-// Si el backend no responde, la app sigue funcionando con datos locales.
+// Dos modos:
+// - Demo: todo vive en memoria del dispositivo (sin servidor ni dinero real).
+// - Conectado: hay sesión con el backend, que es la fuente de verdad de botes, cobros y pagos.
+//   Se guarda una copia local para mostrar datos aunque el servidor esté dormido o sin red.
 
 enum MStatus { invited, paid, flaked, attended }
 
@@ -17,14 +21,47 @@ enum ActivityType { deposit, yield, vote, expense, penalty, settlement, info }
 /// `unknown`: todavía no se consultó el backend (p. ej. en tests que montan la app sin `main`).
 enum BackendStatus { unknown, checking, online, offline }
 
-/// Estado de creación del bote en el backend.
-enum SyncState { none, pending, synced, failed }
-
 class Member {
   final String id, name;
   MStatus status;
   Member(this.id, this.name, [this.status = MStatus.invited]);
 }
+
+MStatus _statusFrom(String? s) => switch (s) {
+  'paid' => MStatus.paid,
+  'flaked' => MStatus.flaked,
+  'attended' => MStatus.attended,
+  _ => MStatus.invited,
+};
+
+EStatus _expenseStatusFrom(String? s) => switch (s) {
+  'paid' => EStatus.paid,
+  'rejected' => EStatus.rejected,
+  _ => EStatus.pending,
+};
+
+ActivityType activityTypeFrom(String? s) => switch (s) {
+  'deposit' => ActivityType.deposit,
+  'yield' => ActivityType.yield,
+  'vote' => ActivityType.vote,
+  'expense' => ActivityType.expense,
+  'penalty' => ActivityType.penalty,
+  'settlement' => ActivityType.settlement,
+  _ => ActivityType.info,
+};
+
+IconData activityIcon(ActivityType t) => switch (t) {
+  ActivityType.deposit => Icons.savings_rounded,
+  ActivityType.yield => Icons.trending_up_rounded,
+  ActivityType.vote => Icons.how_to_vote_rounded,
+  ActivityType.expense => Icons.receipt_long_rounded,
+  ActivityType.penalty => Icons.shield_rounded,
+  ActivityType.settlement => Icons.celebration_rounded,
+  ActivityType.info => Icons.info_outline_rounded,
+};
+
+DateTime _date(Object? v) => DateTime.tryParse(v?.toString() ?? '')?.toLocal() ?? DateTime.now();
+double _num(Object? v) => (v as num?)?.toDouble() ?? 0;
 
 class PollOption {
   final String text;
@@ -59,8 +96,8 @@ class Expense {
   EStatus status = EStatus.pending;
   String? txSignature;
   String? get explorerUrl => txSignature == null ? null : 'https://explorer.solana.com/tx/$txSignature?cluster=devnet';
-  final DateTime at = DateTime.now();
-  Expense(this.id, this.payerId, this.desc, this.amount, this.category, {this.hasReceipt = true});
+  DateTime at;
+  Expense(this.id, this.payerId, this.desc, this.amount, this.category, {this.hasReceipt = true, DateTime? at}) : at = at ?? DateTime.now();
 }
 
 class Activity {
@@ -69,8 +106,21 @@ class Activity {
   final ActivityType type;
   final String? txSignature;
   String? get explorerUrl => txSignature == null ? null : 'https://explorer.solana.com/tx/$txSignature?cluster=devnet';
-  final DateTime at = DateTime.now();
-  Activity(this.group, this.text, this.icon, {this.groupId = '', this.type = ActivityType.info, this.txSignature});
+  final DateTime at;
+  Activity(this.group, this.text, this.icon, {this.groupId = '', this.type = ActivityType.info, this.txSignature, DateTime? at}) : at = at ?? DateTime.now();
+
+  factory Activity.fromServer(Map<String, dynamic> j) {
+    final type = activityTypeFrom(j['type'] as String?);
+    return Activity(
+      (j['groupName'] as String?) ?? 'Tu cuenta',
+      (j['text'] as String?) ?? '',
+      activityIcon(type),
+      groupId: (j['groupCode'] as String?) ?? '',
+      type: type,
+      txSignature: j['txSignature'] as String?,
+      at: _date(j['at']),
+    );
+  }
 }
 
 class MemberSettlement {
@@ -130,14 +180,16 @@ class Group {
   bool checkInOpen = false;
   Settlement? settled;
 
-  // ── Sincronización con el backend ──
-  int? boteId; // id del bote en el servidor (null = no sincronizado)
+  // ── Modo conectado (datos del servidor) ──
+  bool live = false;
+  String creatorId = AppStore.me;
   String? bovedaPublicKey; // dirección Solana de la bóveda del bote
-  SyncState syncState = SyncState.none;
-  String? syncError;
-  double? onchainVault; // saldo USDC leído del servidor
+  double baseYield = 0, yieldPerSecond = 0; // rendimiento del servidor, interpolado en vivo
+  DateTime? yieldAt;
+  double? onchainVault; // saldo real de la bóveda leído de la cadena
   bool vaultLoading = false;
   String? vaultError;
+  bool get isCreator => creatorId == AppStore.me;
 
   Group({
     required this.id,
@@ -152,6 +204,93 @@ class Group {
     required this.members,
     this.currency = 'USDC',
   });
+
+  factory Group.fromServer(Map<String, dynamic> j, String myId) {
+    final g = Group(
+      id: j['code'] as String,
+      code: j['code'] as String,
+      name: '',
+      kind: 'viaje',
+      quota: 0,
+      penalty: 0,
+      apy: 0,
+      protocol: 'Lulo',
+      date: DateTime.now(),
+      members: [],
+    );
+    g.applyServer(j, myId);
+    return g;
+  }
+
+  /// Copia el estado del servidor sobre este objeto (la UI mantiene la misma referencia).
+  /// El id del usuario actual se traduce a [AppStore.me] para reutilizar toda la lógica de la UI.
+  void applyServer(Map<String, dynamic> j, String myId) {
+    String uid(Object? id) => id == myId ? AppStore.me : (id?.toString() ?? '');
+    live = true;
+    name = j['name'] as String? ?? name;
+    kind = j['kind'] as String? ?? kind;
+    quota = _num(j['quota']);
+    penalty = _num(j['penalty']);
+    apy = _num(j['apy']);
+    protocol = j['protocol'] as String? ?? protocol;
+    currency = j['currency'] as String? ?? currency;
+    date = _date(j['date']);
+    creatorId = uid(j['creatorId']);
+    bovedaPublicKey = (j['vault'] as Map?)?['address'] as String?;
+    checkInOpen = j['checkInOpen'] == true;
+    members
+      ..clear()
+      ..addAll([
+        for (final m in (j['members'] as List? ?? const []).cast<Map<String, dynamic>>())
+          Member(uid(m['userId']), (m['name'] as String?)?.isNotEmpty == true ? m['name'] as String : 'Integrante', _statusFrom(m['status'] as String?)),
+      ]);
+    polls
+      ..clear()
+      ..addAll([
+        for (final pj in (j['polls'] as List? ?? const []).cast<Map<String, dynamic>>())
+          () {
+            final opts = (pj['options'] as List? ?? const []).cast<Map<String, dynamic>>();
+            final p = Poll(pj['id'] as String, pj['question'] as String? ?? '', [for (final o in opts) o['text'] as String? ?? ''],
+                authorId: uid(pj['authorId']), createdAt: _date(pj['createdAt']));
+            for (var i = 0; i < opts.length; i++) {
+              p.options[i].voters.addAll([for (final v in (opts[i]['voters'] as List? ?? const [])) uid(v)]);
+            }
+            p.closed = pj['closed'] == true;
+            return p;
+          }(),
+      ]);
+    expenses
+      ..clear()
+      ..addAll([
+        for (final ej in (j['expenses'] as List? ?? const []).cast<Map<String, dynamic>>())
+          Expense(ej['id'] as String, uid(ej['payerId']), ej['desc'] as String? ?? '', _num(ej['amount']), ej['category'] as String? ?? 'Otro',
+              hasReceipt: ej['hasReceipt'] != false, at: _date(ej['at']))
+            ..yes.addAll([for (final v in (ej['yes'] as List? ?? const [])) uid(v)])
+            ..no.addAll([for (final v in (ej['no'] as List? ?? const [])) uid(v)])
+            ..status = _expenseStatusFrom(ej['status'] as String?)
+            ..txSignature = ej['txSignature'] as String?,
+      ]);
+    final settledJson = j['settled'] as Map<String, dynamic>?;
+    if (settledJson != null) {
+      baseYield = yieldEarned = _num(settledJson['yieldEarned']);
+      yieldPerSecond = 0;
+      settled = null;
+      settled = computeSettlement(projectPendingAsFlaked: true);
+    } else {
+      settled = null;
+      baseYield = _num(j['yieldEarned']);
+      yieldAt = _date(j['yieldAt']);
+      yieldPerSecond = _num(j['yieldPerSecond']);
+      tickYield();
+    }
+  }
+
+  /// Rendimiento en tiempo real a partir del último valor del servidor.
+  void tickYield() {
+    if (!live || settled != null) return;
+    final since = yieldAt == null ? 0.0 : DateTime.now().difference(yieldAt!).inMilliseconds / 1000;
+    yieldEarned = baseYield + yieldPerSecond * max(0.0, since);
+  }
 
   Iterable<Member> by(MStatus s) => members.where((m) => m.status == s);
   int get committed => by(MStatus.paid).length + by(MStatus.attended).length;
@@ -169,7 +308,7 @@ class Group {
 
   int get pendingExpensesCount => expenses.where((e) => e.status == EStatus.pending).length;
 
-  int pendingVotesFor(String uid) => polls.where((p) => !p.closed && p.voteOf(uid) == null).length;
+  int pendingVotesFor(String uid) => settled != null ? 0 : polls.where((p) => !p.closed && p.voteOf(uid) == null).length;
   int pendingApprovalsFor(String uid) {
     final m = maybeMember(uid);
     if (m == null || (m.status != MStatus.paid && m.status != MStatus.attended) || settled != null) return 0;
@@ -293,43 +432,78 @@ class AppStore extends ChangeNotifier {
   bool notifDeposits = true, notifVotes = true, faceIdPay = true;
   static const me = 'me';
 
-  // ── Solana wallet real ──
-  bool walletConnected = false; // ¿Phantom/Solflare conectado?
-  double solBalance = 0; // Balance SOL real
-  double usdcBalance = 0; // Balance USDC real (si aplica)
-  String? walletProvider; // "Phantom", "Solflare", etc.
-  String? explorerUrl; // Link al explorer de esta wallet
+  // ── Sesión con el servidor ──
+  String? token;
+  String userId = '';
+  bool custodial = false; // wallet gestionada por Pernil (cuentas de Google o correo)
+  Map<String, dynamic>? authConfig; // proveedores habilitados en el servidor
+  double solPerUsd = 0.005;
+  bool get live => token != null;
+
+  /// Hay una wallet propia (Phantom, Solflare…) firmando los pagos.
+  bool get walletConnected => live && !custodial;
+
+  // ── Saldos on-chain ──
+  double solBalance = 0;
+  double usdcBalance = 0;
+  String? walletProvider; // "Phantom", "Solflare"… o "Pernil" si es custodiada
+  String? get explorerUrl => wallet.isEmpty ? null : 'https://explorer.solana.com/address/$wallet?cluster=devnet';
+  bool balancesLoading = false;
 
   final List<Group> groups = [];
   final List<Activity> feed = [];
-  Timer? _ticker;
+  Timer? _ticker, _poller, _retryTimer;
+  int _retryAttempt = 0;
+  bool syncing = false; // primera carga del modo conectado
+  DateTime? lastSync;
 
   /// Código de invitación pendiente (leído del deep link /b/CODE en la URL).
   String? pendingInviteCode;
 
-  // ── Backend (vault) ──
+  // ── Backend ──
   final ApiClient api = ApiClient();
   BackendStatus backendStatus = BackendStatus.unknown;
   bool bootDone = true; // pasa a false solo mientras corre el primer chequeo
   String? backendError;
 
+  /// Mensajes para mostrar al usuario desde cualquier pantalla (errores de fondo, avisos).
+  final _messages = StreamController<String>.broadcast();
+  Stream<String> get messages => _messages.stream;
+  void notify(String m) {
+    if (!_disposed) _messages.add(m);
+  }
+
+  static const contacts = ['Ana López', 'Luis Pérez', 'Sofía Ruiz', 'Marco Díaz', 'Valeria Gil', 'Diego Mora', 'Carolina Paz'];
+
+  bool _solanaInitStarted = false;
+
+  String _shortTx(String? sig) => sig == null ? '' : (sig.length > 12 ? '${sig.substring(0, 12)}…' : sig);
+
+  void log(Group g, String t, IconData i, {ActivityType type = ActivityType.info, String? txSignature}) {
+    if (live) return; // en modo conectado los movimientos los escribe el servidor
+    feed.insert(0, Activity(g.name, t, i, groupId: g.id, type: type, txSignature: txSignature));
+  }
+
+  // ════════════════════════════════════════════════════════════
+  //  Conexión con el servidor
+  // ════════════════════════════════════════════════════════════
+
   /// Consulta /api/status. Siempre termina (timeout corto) y libera la pantalla de arranque.
+  /// Si falla, reintenta solo con espera progresiva (el plan gratuito de Render duerme el servidor).
   Future<void> checkBackend() async {
     if (_disposed) return;
+    _retryTimer?.cancel();
 
     // Leer deep link /b/CODE de la URL (solo en web)
     if (kIsWeb && pendingInviteCode == null) {
       final path = Uri.base.path.toUpperCase();
-      if (path.contains('/B/')) {
-        pendingInviteCode = _extractCode(path);
-      }
+      if (path.contains('/B/')) pendingInviteCode = _extractCode(path);
     }
-    // Solo el primer chequeo bloquea con la pantalla de arranque; los reintentos usan el banner.
     if (backendStatus == BackendStatus.unknown) bootDone = false;
     backendStatus = BackendStatus.checking;
     notifyListeners();
     try {
-      final res = await api.getJson('/api/status', timeout: const Duration(seconds: 5));
+      final res = await api.getJson('/api/status', timeout: Duration(seconds: _retryAttempt == 0 ? 5 : 20));
       final connected = res['connected'] == true;
       backendStatus = connected ? BackendStatus.online : BackendStatus.offline;
       backendError = connected ? null : (res['error'] as String? ?? 'El servidor no pudo conectarse a Solana.');
@@ -340,206 +514,461 @@ class AppStore extends ChangeNotifier {
       bootDone = true;
       if (!_disposed) notifyListeners();
     }
-  }
-
-  /// Crea el bote en el servidor para un grupo local. No bloquea la UI: el estado queda en [Group.syncState].
-  Future<void> syncGroupToBackend(Group g) async {
-    if (_disposed || g.boteId != null || g.syncState == SyncState.pending) return;
-    g.syncState = SyncState.pending;
-    g.syncError = null;
-    notifyListeners();
-    try {
-      final res = await api.postJson('/api/bote/crear', {'nombre': g.name, 'depositoUsdc': g.quota, 'multaPct': (g.penalty * 100).round(), 'currency': g.currency});
-      g.boteId = (res['boteId'] as num).toInt();
-      g.bovedaPublicKey = res['boveda'] as String?;
-      g.syncState = SyncState.synced;
-      backendStatus = BackendStatus.online;
-    } on ApiException catch (e) {
-      g.syncState = SyncState.failed;
-      g.syncError = _friendlyBackendError(e);
-      if (e.kind == ApiErrorKind.offline || e.kind == ApiErrorKind.timeout) backendStatus = BackendStatus.offline;
+    if (backendStatus == BackendStatus.online) {
+      _retryAttempt = 0;
+      if (authConfig == null) unawaited(loadAuthConfig());
+      if (live) unawaited(refreshAll());
+    } else {
+      _scheduleRetry();
     }
-    if (!_disposed) notifyListeners();
   }
 
-  /// Traduce errores técnicos del servidor a un mensaje entendible para el usuario.
-  String _friendlyBackendError(ApiException e) {
-    final m = e.message;
-    if (e.kind == ApiErrorKind.server && (m.contains('Simulation failed') || m.contains('/api/setup'))) {
-      return 'El servidor aún no está listo para crear botes (falta configuración de SOL o USDC).';
-    }
-    return m;
+  void _scheduleRetry() {
+    if (_disposed) return;
+    final secs = const [4, 8, 15, 30, 30, 60][min(_retryAttempt, 5)];
+    _retryAttempt++;
+    _retryTimer?.cancel();
+    _retryTimer = Timer(Duration(seconds: secs), checkBackend);
   }
 
-  /// Lee el saldo real del bote (SOL o USDC según moneda del grupo).
-  /// Si el servidor reinició y perdió el bote, lo marca para re-sincronizar.
-  Future<void> refreshGroupVault(Group g) async {
-    final id = g.boteId;
-    if (_disposed || id == null || g.vaultLoading) return;
-    g.vaultLoading = true;
-    g.vaultError = null;
-    notifyListeners();
+  Future<void> loadAuthConfig() async {
     try {
-      final res = await api.boteBalance(id);
-      // Leer el campo de balance correcto según la moneda del grupo
-      if (g.currency == 'SOL') {
-        g.onchainVault = (res['solBalance'] as num?)?.toDouble() ?? 0;
-      } else {
-        g.onchainVault = (res['usdcBalance'] as num?)?.toDouble() ?? 0;
+      authConfig = await api.authConfig();
+      solPerUsd = _num(authConfig?['solPerUsd']) > 0 ? _num(authConfig!['solPerUsd']) : solPerUsd;
+      notifyListeners();
+    } on ApiException catch (_) {}
+  }
+
+  String? get googleClientId => authConfig?['google'] as String?;
+  bool get emailLoginEnabled => authConfig?['email'] == true; // código por correo (Resend)
+  /// Si aún no se sabe (servidor dormido), se asume disponible: no depende de servicios externos.
+  bool get passwordLoginEnabled => authConfig == null || authConfig!['password'] == true;
+  /// Google solo se muestra si el servidor lo tiene configurado (o si todavía no lo sabemos).
+  bool get googleLoginVisible => authConfig == null || googleClientId != null;
+
+  /// Mensaje entendible para cualquier error de la API.
+  String errorText(Object e) {
+    if (e is ApiException) {
+      if (e.kind == ApiErrorKind.offline || e.kind == ApiErrorKind.timeout) {
+        return 'El servidor no responde. Si estuvo inactivo, puede tardar un minuto en despertar: vuelve a intentar.';
       }
-    } on ApiException catch (e) {
-      if (e.isNotFound) {
-        g.boteId = null;
-        g.syncState = SyncState.failed;
-        g.syncError = 'El bote ya no existe en el servidor (se reinició).';
-      } else {
-        g.vaultError = e.message;
+      return e.message;
+    }
+    return 'Algo salió mal. Intenta de nuevo.';
+  }
+
+  void _onApiError(Object e) {
+    if (e is ApiException) {
+      if (e.kind == ApiErrorKind.unauthorized && live) {
+        notify('Tu sesión expiró. Vuelve a iniciar sesión.');
+        unawaited(logout());
+        return;
       }
+      if (e.kind == ApiErrorKind.offline || e.kind == ApiErrorKind.timeout) {
+        if (backendStatus != BackendStatus.offline) {
+          backendStatus = BackendStatus.offline;
+          notifyListeners();
+          _scheduleRetry();
+        }
+      }
+    }
+  }
+
+  // ════════════════════════════════════════════════════════════
+  //  Sesión
+  // ════════════════════════════════════════════════════════════
+
+  static const _kToken = 'sy_token';
+  static const _kCache = 'sy_cache';
+
+  /// Restaura la sesión guardada y muestra la última copia de datos mientras llega el servidor.
+  Future<void> restoreSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_kToken);
+      if (saved == null) return;
+      token = saved;
+      api.token = saved;
+      final cache = prefs.getString(_kCache);
+      if (cache != null) _applySnapshot(jsonDecode(cache) as Map<String, dynamic>);
+      loggedIn = true;
+      onboarded = name.isNotEmpty;
+      _startTimers();
+    } catch (_) {
+      // Sin almacenamiento disponible (modo privado, tests): se inicia sin sesión.
+    }
+  }
+
+  Future<void> _persistSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (token == null) {
+        await prefs.remove(_kToken);
+        await prefs.remove(_kCache);
+      } else {
+        await prefs.setString(_kToken, token!);
+      }
+    } catch (_) {}
+  }
+
+  Map<String, dynamic>? _lastMe;
+  List<dynamic> _lastGroups = const [], _lastActivity = const [];
+
+  Future<void> _saveSnapshot() async {
+    if (!live) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kCache, jsonEncode({'me': _lastMe, 'groups': _lastGroups, 'activity': _lastActivity}));
+    } catch (_) {}
+  }
+
+  void _applySnapshot(Map<String, dynamic> snap) {
+    if (snap['me'] is Map<String, dynamic>) _applyMe(snap['me'] as Map<String, dynamic>);
+    if (snap['groups'] is List) _applyGroups(snap['groups'] as List);
+    if (snap['activity'] is List) _applyActivity(snap['activity'] as List);
+  }
+
+  Future<void> _startSession(Map<String, dynamic> res) async {
+    token = res['token'] as String;
+    api.token = token;
+    _applyMe({'user': res['user']});
+    loggedIn = true;
+    onboarded = name.isNotEmpty;
+    groups.clear();
+    feed.clear();
+    await _persistSession();
+    _startTimers();
+    notifyListeners();
+    unawaited(refreshAll());
+  }
+
+  void _startTimers() {
+    _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    _poller ??= Timer.periodic(const Duration(seconds: 15), (_) {
+      if (live && backendStatus != BackendStatus.offline) unawaited(refreshAll(quiet: true));
+    });
+  }
+
+  void _applyMe(Map<String, dynamic> j) {
+    _lastMe = {...?_lastMe, ...j};
+    final u = j['user'] as Map<String, dynamic>?;
+    if (u != null) {
+      userId = u['id'] as String? ?? userId;
+      name = u['name'] as String? ?? '';
+      email = u['email'] as String? ?? '';
+      authMethod = switch (u['provider']) { 'google' => 'Google', 'email' || 'password' => 'Correo', _ => 'Wallet' };
+      final w = u['wallet'] as Map<String, dynamic>? ?? const {};
+      wallet = w['address'] as String? ?? '';
+      custodial = w['custodial'] == true;
+      walletProvider = custodial ? 'Pernil' : (walletProvider == null || walletProvider == 'Pernil' ? 'Wallet' : walletProvider);
+    }
+    final b = j['balances'] as Map<String, dynamic>?;
+    if (b != null) {
+      solBalance = _num(b['sol']);
+      usdcBalance = _num(b['usdc']);
+      balance = usdcBalance;
+    }
+    if (j['solPerUsd'] != null) solPerUsd = _num(j['solPerUsd']);
+  }
+
+  void _applyGroups(List list) {
+    _lastGroups = list;
+    final seen = <String>{};
+    for (final raw in list.cast<Map<String, dynamic>>()) {
+      final code = raw['code'] as String;
+      seen.add(code);
+      _applyGroupJson(raw, notify: false);
+    }
+    groups.removeWhere((g) => g.live && !seen.contains(g.code));
+  }
+
+  Group _applyGroupJson(Map<String, dynamic> raw, {bool notify = true}) {
+    final code = raw['code'] as String;
+    final existing = groups.where((g) => g.code == code).firstOrNull;
+    final g = existing ?? Group.fromServer(raw, userId);
+    if (existing != null) existing.applyServer(raw, userId);
+    if (existing == null) groups.insert(0, g);
+    final i = _lastGroups.indexWhere((x) => x is Map && x['code'] == code);
+    _lastGroups = [..._lastGroups];
+    if (i >= 0) {
+      _lastGroups[i] = raw;
+    } else {
+      _lastGroups.insert(0, raw);
+    }
+    if (notify) notifyListeners();
+    return g;
+  }
+
+  void _applyActivity(List list) {
+    _lastActivity = list;
+    feed
+      ..clear()
+      ..addAll([for (final a in list.cast<Map<String, dynamic>>()) Activity.fromServer(a)]);
+  }
+
+  /// Trae perfil, saldos, botes y movimientos. Con [quiet] no muestra errores (sondeo periódico).
+  Future<void> refreshAll({bool quiet = false}) async {
+    if (!live || _disposed) return;
+    if (!quiet && groups.isEmpty) {
+      syncing = true;
+      notifyListeners();
+    }
+    try {
+      final results = await Future.wait([api.groups(), api.activity(), api.me()]);
+      if (!live || _disposed) return;
+      _applyGroups(results[0]['groups'] as List? ?? const []);
+      _applyActivity(results[1]['items'] as List? ?? const []);
+      _applyMe(results[2]);
+      onboarded = name.isNotEmpty;
+      lastSync = DateTime.now();
+      if (backendStatus != BackendStatus.online) {
+        backendStatus = BackendStatus.online;
+        _retryAttempt = 0;
+      }
+      unawaited(_saveSnapshot());
+    } catch (e) {
+      _onApiError(e);
+      if (!quiet && e is ApiException && e.kind != ApiErrorKind.unauthorized) notify(errorText(e));
     } finally {
-      g.vaultLoading = false;
+      syncing = false;
       if (!_disposed) notifyListeners();
     }
   }
 
-  static const contacts = ['Ana López', 'Luis Pérez', 'Sofía Ruiz', 'Marco Díaz', 'Valeria Gil', 'Diego Mora', 'Carolina Paz'];
-
-  bool _solanaInitStarted = false;
-
-  String _shortTx(String? sig) => sig == null ? '' : (sig.length > 12 ? '${sig.substring(0, 12)}…' : sig);
-
-  void log(Group g, String t, IconData i, {ActivityType type = ActivityType.info, String? txSignature}) {
-    feed.insert(0, Activity(g.name, t, i, groupId: g.id, type: type, txSignature: txSignature));
+  Future<void> refreshMe() async {
+    if (!live) return;
+    balancesLoading = true;
+    notifyListeners();
+    try {
+      _applyMe(await api.me());
+      unawaited(_saveSnapshot());
+    } catch (e) {
+      _onApiError(e);
+    } finally {
+      balancesLoading = false;
+      if (!_disposed) notifyListeners();
+    }
   }
 
-  /// Inicializa listeners de wallet Solana e intenta reconexión automática silenciosa.
+  Future<void> refreshGroup(Group g) async {
+    if (!g.live) return;
+    try {
+      _applyGroupJson((await api.group(g.code))['group'] as Map<String, dynamic>);
+    } catch (e) {
+      _onApiError(e);
+    }
+  }
+
+  Future<void> _refreshActivitySoon() async {
+    try {
+      final r = await api.activity();
+      _applyActivity(r['items'] as List? ?? const []);
+      if (!_disposed) notifyListeners();
+    } catch (_) {}
+  }
+
+  /// Ejecuta una mutación del servidor sobre un bote. Devuelve el mensaje de error o null.
+  Future<String?> _mutate(Group g, Future<Map<String, dynamic>> Function() call, {bool moneyMoved = false, bool report = true}) async {
+    try {
+      final res = await call();
+      if (res['group'] is Map<String, dynamic>) _applyGroupJson(res['group'] as Map<String, dynamic>);
+      unawaited(_refreshActivitySoon());
+      if (moneyMoved) {
+        unawaited(refreshMe());
+        unawaited(refreshGroupVault(g)); // el saldo on-chain de la bóveda cambió
+      }
+      final failed = [
+        if (res['payout'] is Map) res['payout'] as Map,
+        ...((res['payouts'] as List?) ?? const []).whereType<Map>(),
+      ].where((p) => p['status'] == 'failed');
+      if (failed.isNotEmpty) notify('El pago quedó en cola: la red no respondió. Se reintentará automáticamente.');
+      return null;
+    } catch (e) {
+      _onApiError(e);
+      unawaited(refreshGroup(g)); // revierte cualquier cambio optimista
+      final msg = errorText(e);
+      if (report) notify(msg);
+      return msg;
+    }
+  }
+
+  // ── Inicio de sesión ──
+
+  /// Conecta Phantom/Solflare/Backpack y prueba la propiedad de la wallet firmando un mensaje.
+  Future<String?> signInWithWallet() async {
+    final detection = SolanaWeb.detect();
+    if (detection['found'] != true) return 'NO_WALLET';
+    final conn = await SolanaWeb.connect();
+    if (conn['connected'] != true || conn['publicKey'] == null) return (conn['error'] as String?) ?? 'No se pudo conectar la wallet';
+    final address = conn['publicKey'] as String;
+    try {
+      final n = await api.walletNonce(address);
+      final signed = await SolanaWeb.signMessage(n['message'] as String);
+      final sig = signed['signature'] as String?;
+      if (sig == null) {
+        final err = (signed['error'] as String?) ?? '';
+        return RegExp('reject|cancel|denied', caseSensitive: false).hasMatch(err) ? 'Cancelaste la firma en tu wallet' : 'No se pudo firmar: $err';
+      }
+      final res = await api.walletVerify(address, n['nonce'] as String, sig);
+      walletProvider = (conn['provider'] as String?) ?? 'Wallet';
+      await _startSession(res);
+      return null;
+    } catch (e) {
+      _onApiError(e);
+      return errorText(e);
+    }
+  }
+
+  Future<String?> signInWithGoogle() async {
+    final clientId = googleClientId;
+    if (clientId == null) return 'El inicio con Google no está configurado';
+    final r = await SolanaWeb.googleAccessToken(clientId);
+    final tokenG = r['accessToken'] as String?;
+    if (tokenG == null) return r['cancelled'] == true ? null : (r['error'] as String? ?? 'No se pudo iniciar con Google');
+    try {
+      await _startSession(await api.googleAuth(tokenG));
+      return null;
+    } catch (e) {
+      _onApiError(e);
+      return errorText(e);
+    }
+  }
+
+  /// Crea una cuenta con correo y contraseña. Devuelve el error o null.
+  Future<String?> registerWithPassword(String mail, String password, String fullName) async {
+    try {
+      await _startSession(await api.register(mail.trim(), password, fullName.trim()));
+      return null;
+    } catch (e) {
+      _onApiError(e);
+      return errorText(e);
+    }
+  }
+
+  Future<String?> loginWithPassword(String mail, String password) async {
+    try {
+      await _startSession(await api.login(mail.trim(), password));
+      return null;
+    } catch (e) {
+      _onApiError(e);
+      return errorText(e);
+    }
+  }
+
+  /// Envía el código por correo. Devuelve {error} o {devCode?}.
+  Future<Map<String, String?>> startEmailLogin(String mail) async {
+    try {
+      final r = await api.emailStart(mail.trim());
+      return {'devCode': r['devCode'] as String?};
+    } catch (e) {
+      _onApiError(e);
+      return {'error': errorText(e)};
+    }
+  }
+
+  Future<String?> verifyEmailLogin(String mail, String code) async {
+    try {
+      await _startSession(await api.emailVerify(mail.trim(), code.trim()));
+      return null;
+    } catch (e) {
+      _onApiError(e);
+      return errorText(e);
+    }
+  }
+
+  /// Inicializa listeners de wallet: si la cuenta de la extensión cambia, se cierra la sesión de esa wallet.
   Future<void> initSolana() async {
     if (_solanaInitStarted || _disposed) return;
     _solanaInitStarted = true;
     SolanaWeb.setBackendBase(api.baseUrl);
-
     SolanaWeb.registerEventListeners(
       onAccountChanged: (newPubkey) {
         if (_disposed || !walletConnected) return;
-        if (newPubkey == null || newPubkey.isEmpty) {
-          logout(skipBridgeDisconnect: true);
-          return;
-        }
-        if (newPubkey != wallet) {
-          wallet = newPubkey;
-          explorerUrl = 'https://explorer.solana.com/address/$newPubkey?cluster=devnet';
-          notifyListeners();
-          refreshWalletBalance();
+        if (newPubkey != null && newPubkey.isNotEmpty && newPubkey != wallet) {
+          notify('Cambiaste de cuenta en tu wallet. Inicia sesión de nuevo con la cuenta nueva.');
+          unawaited(logout());
         }
       },
-      onDisconnected: () {
-        if (_disposed || !walletConnected) return;
-        logout(skipBridgeDisconnect: true);
-      },
+      onDisconnected: () {},
     );
-
+    // Reconecta en silencio la wallet de una sesión guardada para poder firmar pagos.
     final res = await SolanaWeb.autoConnect();
-    if (_disposed || loggedIn) return;
-    if (res['connected'] == true && res['publicKey'] != null) {
-      final pubkey = res['publicKey'] as String;
-      final provider = (res['provider'] as String?) ?? 'Phantom';
-      final savedName = (res['savedName'] as String?) ?? '';
-      loginWithWallet(pubkey, provider);
-      await refreshWalletBalance();
-      if (!_disposed && savedName.isNotEmpty && !onboarded) {
-        finishProfile(savedName);
-      }
+    if (_disposed) return;
+    if (res['connected'] == true && walletConnected) {
+      walletProvider = (res['provider'] as String?) ?? walletProvider;
+      notifyListeners();
     }
   }
 
-  /// Consulta y sincroniza el balance SOL real de la wallet conectada.
-  Future<void> refreshWalletBalance() async {
-    if (_disposed || !walletConnected || wallet.isEmpty) return;
-    final bal = await SolanaWeb.getBalance(wallet);
-    if (!_disposed && walletConnected && bal['sol'] != null) {
-      final solVal = (bal['sol'] as num).toDouble();
-      // También intentar obtener balance USDC desde el vault info
-      double usdcVal = usdcBalance;
-      try {
-        final vaultInfo = await SolanaWeb.getVaultInfo();
-        if (vaultInfo['usdcMint'] is String) {
-          final usdcBal = await SolanaWeb.getTokenBalance(wallet, vaultInfo['usdcMint'] as String);
-          if (usdcBal['amount'] != null) {
-            usdcVal = (usdcBal['amount'] as num).toDouble();
-          }
-        }
-      } catch (_) {}
-      updateBalances(sol: solVal, usdc: usdcVal);
+  /// Saldos de la wallet (en modo conectado los consulta el servidor).
+  Future<void> refreshWalletBalance() => refreshMe();
+
+  /// Pide fondos de prueba de devnet al servidor (USDC acuñado o SOL para comisiones).
+  Future<String?> requestFaucet(String currency) async {
+    try {
+      final r = await api.faucet(currency);
+      unawaited(refreshMe());
+      unawaited(_refreshActivitySoon());
+      notify('Recibiste ${r['amount']} de prueba');
+      return null;
+    } catch (e) {
+      _onApiError(e);
+      return errorText(e);
     }
   }
 
-  // ---------- auth ----------
+  // ---------- auth (demo local) ----------
   void login(String method, {String mail = ''}) {
     authMethod = method;
-    email = mail.trim().isEmpty ? 'alex@splityield.app' : mail.trim();
+    email = mail.trim().isEmpty ? 'alex@pernil.app' : mail.trim();
     wallet = List.generate(44, (_) => '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'[_rnd.nextInt(58)]).join();
     loggedIn = true;
     notifyListeners();
   }
 
-  /// Login con wallet Solana real (Phantom/Solflare).
-  void loginWithWallet(String pubkey, String provider) {
-    authMethod = provider;
-    email = '';
-    wallet = pubkey;
-    walletConnected = true;
-    walletProvider = provider;
-    explorerUrl = 'https://explorer.solana.com/address/$pubkey?cluster=devnet';
-    loggedIn = true;
-    notifyListeners();
-  }
-
-  /// Actualiza los balances de SOL (y opcionalmente USDC) desde la blockchain.
-  void updateBalances({double? sol, double? usdc}) {
-    if (sol != null) solBalance = sol;
-    if (usdc != null) usdcBalance = usdc;
-    if (walletConnected) balance = solBalance;
-    notifyListeners();
-  }
-
-  /// Simular airdrop para pruebas cuando el faucet no funciona.
-  void simulateAirdrop(double sol) {
-    solBalance += sol;
-    if (walletConnected) balance = solBalance;
-    notifyListeners();
-  }
-
-  /// Desconectar wallet y cerrar sesión limpia.
-  Future<void> disconnectWallet() async {
-    await logout();
-  }
-
   void finishProfile(String n) {
+    if (live) {
+      unawaited(saveName(n));
+      return;
+    }
     final fallback = email.contains('@') && !email.startsWith('alex@') ? email.split('@').first : 'Alex';
     name = n.trim().isEmpty ? fallback : n.trim();
-
-    if (walletConnected) {
-      balance = solBalance;
-      SolanaWeb.saveProfileName(name);
-    } else {
-      balance = 250;
-      _seed();
-    }
+    balance = 250;
+    _seed();
     onboarded = true;
     _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     notifyListeners();
   }
 
+  /// Guarda el nombre en el servidor (primer ingreso o edición de perfil).
+  Future<String?> saveName(String n) async {
+    final clean = n.trim();
+    if (clean.isEmpty) return 'Escribe tu nombre';
+    try {
+      final r = await api.updateMe(clean);
+      _applyMe(r);
+      onboarded = true;
+      unawaited(refreshAll(quiet: true));
+      notifyListeners();
+      return null;
+    } catch (e) {
+      _onApiError(e);
+      return errorText(e);
+    }
+  }
+
   /// Acceso directo en 1 clic para evaluar la demo sin registro previo.
   void enterDemo() {
-    login('Demo rápida', mail: 'alex@splityield.app');
+    login('Demo rápida', mail: 'alex@pernil.app');
     finishProfile('Alex Rivera');
   }
 
   void updateProfile(String n) {
-    if (n.trim().isNotEmpty) {
-      name = n.trim();
-      if (walletConnected) SolanaWeb.saveProfileName(name);
+    if (live) {
+      unawaited(saveName(n).then((err) => err == null ? null : notify(err)));
+      return;
     }
+    if (n.trim().isNotEmpty) name = n.trim();
     for (final g in groups) {
       final idx = g.members.indexWhere((m) => m.id == me);
       if (idx != -1) {
@@ -551,40 +980,49 @@ class AppStore extends ChangeNotifier {
   }
 
   Future<void> logout({bool skipBridgeDisconnect = false}) async {
-    final wasWalletConnected = walletConnected;
+    final hadWallet = walletConnected;
     _ticker?.cancel();
     _ticker = null;
+    _poller?.cancel();
+    _poller = null;
     for (final t in _pendingTimers) {
       t.cancel();
     }
     _pendingTimers.clear();
     loggedIn = onboarded = false;
+    token = null;
+    api.token = null;
+    userId = '';
+    custodial = false;
     authMethod = '';
     email = '';
     name = '';
     wallet = '';
     balance = 0;
-    walletConnected = false;
     walletProvider = null;
     solBalance = 0;
     usdcBalance = 0;
-    explorerUrl = null;
+    _lastMe = null;
+    _lastGroups = _lastActivity = const [];
     _seq = 0;
     notifDeposits = notifVotes = faceIdPay = true;
     groups.clear();
     feed.clear();
     notifyListeners();
-    if (wasWalletConnected && !skipBridgeDisconnect) {
-      await SolanaWeb.disconnect();
-    }
+    await _persistSession();
+    if (hadWallet && !skipBridgeDisconnect) await SolanaWeb.disconnect();
   }
 
-  // 1 segundo real = 1 hora de rendimiento, para que se vea moverse en la demo.
+  // 1 segundo real = 1 hora de rendimiento en la demo; en modo conectado se interpola el valor real.
   void _tick() {
     if (_disposed || groups.isEmpty) return;
     var changed = false;
     for (final g in groups) {
-      if (g.settled == null && g.vault > 0) {
+      if (g.settled != null) continue;
+      if (g.live) {
+        g.tickYield();
+        changed = true;
+      } else if (g.vault > 0) {
         g.yieldEarned += g.vault * g.apy / 365 / 24;
         changed = true;
       }
@@ -594,6 +1032,10 @@ class AppStore extends ChangeNotifier {
 
   void fastForward(Group g, int days) {
     if (g.settled != null) return;
+    if (g.live) {
+      unawaited(_mutate(g, () => api.fastForward(g.code, days)));
+      return;
+    }
     g.yieldEarned += g.vault * g.apy / 365 * days;
     log(g, 'Simulaste +$days días: el bote generó más rendimiento', Icons.fast_forward, type: ActivityType.yield);
     notifyListeners();
@@ -601,6 +1043,10 @@ class AppStore extends ChangeNotifier {
 
   void setProtocol(Group g, String protocol) {
     if (g.settled != null || g.protocol == protocol) return;
+    if (g.live) {
+      unawaited(_mutate(g, () => api.setProtocol(g.code, protocol)));
+      return;
+    }
     g.protocol = protocol;
     g.apy = protocol == 'Kamino' ? 0.078 : 0.065;
     log(g, 'Estrategia actualizada a $protocol (${(g.apy * 100).toStringAsFixed(1)}% anual)', Icons.swap_horiz, type: ActivityType.yield);
@@ -658,8 +1104,130 @@ class AppStore extends ChangeNotifier {
       type: canPay ? ActivityType.deposit : ActivityType.info,
     );
     notifyListeners();
-    syncGroupToBackend(g); // best-effort; la UI muestra el estado en el grupo
     return g;
+  }
+
+  /// Crea el bote en el servidor (con su bóveda on-chain). Devuelve el grupo o lanza el mensaje de error.
+  Future<Group> createGroupLive({
+    required String name,
+    required String kind,
+    required double quota,
+    required double penalty,
+    required String protocol,
+    required DateTime date,
+    String currency = 'USDC',
+  }) async {
+    try {
+      final r = await api.createGroup({
+        'name': name, 'kind': kind, 'quota': quota, 'penalty': penalty, 'protocol': protocol,
+        'date': date.toUtc().toIso8601String(), 'currency': currency,
+      });
+      final g = _applyGroupJson(r['group'] as Map<String, dynamic>);
+      unawaited(_refreshActivitySoon());
+      return g;
+    } catch (e) {
+      _onApiError(e);
+      throw errorText(e);
+    }
+  }
+
+  /// Vista pública de un bote por código (para el enlace de invitación).
+  Future<Map<String, dynamic>> previewLive(String rawCode) async {
+    final c = _extractCode(rawCode);
+    if (!RegExp(r'^[A-Z0-9]{6}$').hasMatch(c)) throw 'El código tiene 6 letras o números';
+    try {
+      return await api.publicGroup(c);
+    } catch (e) {
+      _onApiError(e);
+      throw errorText(e);
+    }
+  }
+
+  /// Se une a un bote real. Si ya es miembro, devuelve el grupo igual.
+  Future<Group> joinLive(String rawCode) async {
+    final c = _extractCode(rawCode);
+    try {
+      final r = await api.joinGroup(c);
+      final g = _applyGroupJson(r['group'] as Map<String, dynamic>);
+      unawaited(_refreshActivitySoon());
+      return g;
+    } catch (e) {
+      _onApiError(e);
+      throw errorText(e);
+    }
+  }
+
+  // ── Cobros reales ──
+
+  /// Pago firmado con la wallet propia: el servidor arma la transacción, la wallet firma y el servidor verifica.
+  Future<String?> payWithWallet(Group g) async {
+    Map<String, dynamic> prep;
+    try {
+      prep = await api.depositPrepare(g.code);
+    } catch (e) {
+      _onApiError(e);
+      return errorText(e);
+    }
+    final signed = await SolanaWeb.signAndSendSerialized(prep['transaction'] as String);
+    if (signed['success'] != true) return (signed['error'] as String?) ?? 'No se pudo firmar el pago';
+    final reference = prep['reference'] as String;
+    // La red puede tardar en mostrar la transacción: se reintenta la verificación.
+    for (var i = 0; i < 4; i++) {
+      final err = await _mutate(g, () => api.depositConfirm(g.code, reference, signature: signed['signature'] as String), moneyMoved: true, report: false);
+      if (err == null) return null;
+      if (!err.contains('aún no aparece')) return err;
+      await Future.delayed(const Duration(seconds: 3));
+    }
+    return 'Tu pago se envió y lo seguimos verificando. Aparecerá en unos segundos.';
+  }
+
+  /// Pago con el saldo de la cuenta Pernil (wallet custodiada).
+  Future<String?> payCustodial(Group g) => _mutate(g, () => api.depositCustodial(g.code), moneyMoved: true, report: false);
+
+  /// Enlace de cobro Solana Pay para pagar desde otra wallet (QR).
+  Future<Map<String, dynamic>> createPayLink(Group g) async {
+    try {
+      return await api.depositLink(g.code);
+    } catch (e) {
+      _onApiError(e);
+      throw errorText(e);
+    }
+  }
+
+  /// Comprueba si llegó el pago de un enlace. true = confirmado.
+  Future<bool> checkPayLink(Group g, String reference) async {
+    try {
+      final r = await api.depositConfirm(g.code, reference);
+      if (r['group'] is Map<String, dynamic>) _applyGroupJson(r['group'] as Map<String, dynamic>);
+      if (r['status'] == 'confirmed') {
+        unawaited(refreshMe());
+        unawaited(refreshGroupVault(g));
+        unawaited(_refreshActivitySoon());
+        return true;
+      }
+    } catch (e) {
+      _onApiError(e);
+    }
+    return false;
+  }
+
+  /// Saldo real de la bóveda en la cadena.
+  Future<void> refreshGroupVault(Group g) async {
+    if (!g.live || g.vaultLoading) return;
+    g.vaultLoading = true;
+    g.vaultError = null;
+    notifyListeners();
+    try {
+      final r = await api.vault(g.code);
+      g.onchainVault = _num(r['balance']);
+      g.bovedaPublicKey = r['address'] as String? ?? g.bovedaPublicKey;
+    } catch (e) {
+      _onApiError(e);
+      g.vaultError = errorText(e);
+    } finally {
+      g.vaultLoading = false;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   Group? previewByCode(String rawCode) {
@@ -742,7 +1310,7 @@ class AppStore extends ChangeNotifier {
   }
 
   void simulateFriendsPay(Group g) {
-    if (g.settled != null) return;
+    if (g.settled != null || g.live) return;
     var n = 0;
     for (final m in g.members.where((m) => m.id != me && m.status == MStatus.invited)) {
       m.status = MStatus.paid;
@@ -753,7 +1321,7 @@ class AppStore extends ChangeNotifier {
   }
 
   void inviteMore(Group g, List<String> people) {
-    if (g.settled != null || people.isEmpty) return;
+    if (g.settled != null || people.isEmpty || g.live) return;
     g.members.addAll([for (final c in people) Member(_id(), c)]);
     log(g, 'Invitaste a ${people.join(', ')}', Icons.person_add, type: ActivityType.info);
     notifyListeners();
@@ -781,8 +1349,18 @@ class AppStore extends ChangeNotifier {
     return null;
   }
 
+  /// Cancelar asistencia (propia o, para quien creó el bote, la de otro): reembolso on-chain desde la bóveda.
+  Future<String?> cancelAsync(Group g, String uid) async {
+    if (!g.live) return cancel(g, uid);
+    return _mutate(g, () => api.cancel(g.code, userId: uid == me ? null : uid), moneyMoved: true, report: false);
+  }
+
   // ---------- votos ----------
   Poll createPoll(Group g, String q, List<String> opts) {
+    if (g.live) {
+      unawaited(_mutate(g, () => api.createPoll(g.code, q, opts)));
+      return Poll('pending', q, opts, authorId: me);
+    }
     final p = Poll(_id(), q, opts, authorId: me);
     for (final m in g.members.where((m) => m.id != me && m.status != MStatus.invited)) {
       if (_rnd.nextBool()) p.options[_rnd.nextInt(opts.length)].voters.add(m.id);
@@ -800,11 +1378,17 @@ class AppStore extends ChangeNotifier {
       o.voters.remove(me);
     }
     if (!already) p.options[i].voters.add(me);
-    notifyListeners();
+    notifyListeners(); // optimista: el servidor confirma o revierte
+    final g = groups.where((x) => x.polls.contains(p)).firstOrNull;
+    if (g != null && g.live) unawaited(_mutate(g, () => api.vote(g.code, p.id, i)));
   }
 
   void closePoll(Group g, Poll p) {
     if (p.closed || g.settled != null) return;
+    if (g.live) {
+      unawaited(_mutate(g, () => api.closePoll(g.code, p.id)));
+      return;
+    }
     p.closed = true;
     final msg = p.total == 0
         ? 'Votación cerrada sin votos: ${p.question}'
@@ -846,8 +1430,12 @@ class AppStore extends ChangeNotifier {
     return null;
   }
 
+  /// Pide un reembolso de gasto en el servidor. Devuelve el error o null.
+  Future<String?> addExpenseLive(Group g, String desc, double amount, String cat, {bool hasReceipt = true}) =>
+      _mutate(g, () => api.addExpense(g.code, {'desc': desc, 'amount': amount, 'category': cat, 'hasReceipt': hasReceipt}), moneyMoved: true, report: false);
+
   void approveExpenseDemo(Group g, Expense e) {
-    if (g.settled != null || e.status != EStatus.pending) return;
+    if (g.settled != null || e.status != EStatus.pending || g.live) return;
     for (final m in g.members.where((m) => m.status == MStatus.paid || m.status == MStatus.attended)) {
       if (e.yes.length >= g.needed) break;
       e.yes.add(m.id);
@@ -859,6 +1447,10 @@ class AppStore extends ChangeNotifier {
     if (e.status != EStatus.pending || g.settled != null) return;
     final mine = g.maybeMember(me)?.status;
     if (mine != MStatus.paid && mine != MStatus.attended) return;
+    if (g.live) {
+      unawaited(_mutate(g, () => api.voteExpense(g.code, e.id, ok), moneyMoved: true));
+      return;
+    }
     (ok ? e.yes : e.no).add(me);
     (ok ? e.no : e.yes).remove(me);
     _resolve(g, e);
@@ -875,75 +1467,20 @@ class AppStore extends ChangeNotifier {
       } else {
         e.status = EStatus.paid;
         final payerName = g.maybeMember(e.payerId)?.name ?? 'Integrante';
-        if (walletConnected) {
-          log(g, 'Reembolso aprobado: ${usd(e.amount)} a $payerName por ${e.desc}', Icons.bolt, type: ActivityType.expense);
-          if (e.payerId == me && wallet.isNotEmpty) {
-            _disburseExpenseOnChain(g, e);
-          }
-        } else {
-          if (e.payerId == me) balance += e.amount;
-          log(g, 'Reembolsados ${usd(e.amount)} a $payerName por ${e.desc}', Icons.bolt, type: ActivityType.expense);
-        }
+        if (e.payerId == me) balance += e.amount;
+        log(g, 'Reembolsados ${usd(e.amount)} a $payerName por ${e.desc}', Icons.bolt, type: ActivityType.expense);
       }
     }
     notifyListeners();
   }
 
-  Future<void> _disburseExpenseOnChain(Group g, Expense e) async {
-    if (wallet.isEmpty) return;
-
-    try {
-      Map<String, dynamic> res;
-      String amountLabel;
-
-      if (g.currency == 'USDC') {
-        // Reembolso directo en USDC via ApiClient (1:1 con el monto en dólares)
-        res = await api.vaultRefundUSDC(wallet, e.amount, reason: 'Gasto: ${e.desc} (${g.name})');
-        amountLabel = '${e.amount.toStringAsFixed(2)} USDC';
-      } else {
-        // Reembolso en SOL via ApiClient (conversión demo: USDC × 0.005)
-        final solAmount = e.amount * 0.005;
-        if (solAmount <= 0) return;
-        res = await api.vaultRefundSOL(wallet, solAmount, reason: 'Gasto: ${e.desc} (${g.name})');
-        amountLabel = '${solAmount.toStringAsFixed(4)} SOL';
-      }
-
-      if (_disposed || !walletConnected || !loggedIn) return;
-      if (res['success'] == true) {
-        final sig = res['signature'] as String?;
-        e.txSignature = sig;
-        log(
-          g,
-          'Reembolso on-chain: $amountLabel por ${e.desc} · TX: ${_shortTx(sig)}',
-          Icons.bolt,
-          type: ActivityType.expense,
-          txSignature: sig,
-        );
-        await refreshWalletBalance();
-      } else {
-        log(
-          g,
-          'Reembolso en app (${e.desc}), sin TX on-chain: ${res['error'] ?? 'vault sin fondos'}',
-          Icons.warning_amber_rounded,
-          type: ActivityType.expense,
-        );
-        notifyListeners();
-      }
-    } on ApiException catch (err) {
-      if (_disposed) return;
-      log(
-        g,
-        'Reembolso en app (${e.desc}), sin TX on-chain: ${err.message}',
-        Icons.warning_amber_rounded,
-        type: ActivityType.expense,
-      );
-      notifyListeners();
-    }
-  }
-
   // ---------- check-in y cierre ----------
   void openCheckIn(Group g) {
     if (g.settled != null) return;
+    if (g.live) {
+      unawaited(_mutate(g, () => api.openCheckIn(g.code)));
+      return;
+    }
     g.checkInOpen = true;
     log(g, 'Confirmación de asistencia habilitada', Icons.place, type: ActivityType.info);
     notifyListeners();
@@ -951,6 +1488,10 @@ class AppStore extends ChangeNotifier {
 
   void checkIn(Group g, String uid) {
     if (g.settled != null) return;
+    if (g.live) {
+      unawaited(_mutate(g, () => api.checkIn(g.code, userId: uid == me ? null : uid)));
+      return;
+    }
     final m = g.maybeMember(uid);
     if (m != null && m.status == MStatus.paid) m.status = MStatus.attended;
     if (uid == me) log(g, 'Confirmaste tu asistencia al plan', Icons.check_circle, type: ActivityType.deposit);
@@ -959,6 +1500,10 @@ class AppStore extends ChangeNotifier {
 
   void checkInAll(Group g) {
     if (g.settled != null) return;
+    if (g.live) {
+      unawaited(_mutate(g, () => api.checkIn(g.code, all: true)));
+      return;
+    }
     if (!g.checkInOpen) g.checkInOpen = true;
     var count = 0;
     for (final m in g.by(MStatus.paid).toList()) {
@@ -975,11 +1520,11 @@ class AppStore extends ChangeNotifier {
     // Quien pagó pero no confirmó asistencia cuenta como cancelación
     for (final m in g.by(MStatus.paid).toList()) {
       m.status = MStatus.flaked;
-      if (!walletConnected && m.id == me) balance += g.quota * (1 - g.penalty);
+      if (m.id == me) balance += g.quota * (1 - g.penalty);
     }
     final s = g.computeSettlement(projectPendingAsFlaked: true, txSignature: txSignature);
     g.settled = s;
-    if (!walletConnected && g.maybeMember(me)?.status == MStatus.attended) balance += s.perAttendee;
+    if (g.maybeMember(me)?.status == MStatus.attended) balance += s.perAttendee;
     final txSuffix = txSignature != null ? ' · ${settledSOL?.toStringAsFixed(4) ?? ''} SOL · TX: ${_shortTx(txSignature)}' : '';
     log(
       g,
@@ -991,6 +1536,9 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
     return s;
   }
+
+  /// Cierre real: el servidor reparte desde la bóveda. Devuelve el error o null.
+  Future<String?> settleLive(Group g) => _mutate(g, () => api.settle(g.code), moneyMoved: true, report: false);
 
   double get totalYield => groups.fold(0.0, (a, g) => a + g.yieldEarned);
   double get lockedInGroups => groups.where((g) => g.settled == null).fold(0.0, (a, g) {
@@ -1058,6 +1606,9 @@ class AppStore extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _ticker?.cancel();
+    _poller?.cancel();
+    _retryTimer?.cancel();
+    _messages.close();
     for (final t in _pendingTimers) {
       t.cancel();
     }

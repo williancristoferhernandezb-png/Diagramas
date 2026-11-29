@@ -4,3 +4,5 @@ node_modules/
 .server-state.json
 .env
 *.log
+.pernil-data.json
+.pernil-data.json.tmp

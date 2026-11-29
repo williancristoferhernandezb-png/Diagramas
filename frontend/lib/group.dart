@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -16,7 +17,7 @@ String _inviteLink(String code) {
     final base = Uri.base;
     return '${base.scheme}://${base.host}${base.hasPort ? ':${base.port}' : ''}/b/$code';
   }
-  return 'https://splityield.app/b/$code';
+  return 'https://pernil.app/b/$code';
 }
 
 void showInvite(BuildContext context, Group g) {
@@ -49,7 +50,7 @@ void showInvite(BuildContext context, Group g) {
                   children: [
                     Text('Únete a ${g.name}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                     Text(
-                      'Aporte ${usd(g.quota, 0)} USDC · Rinde ${(g.apy * 100).toStringAsFixed(1)}% anual',
+                      'Aporte ${usd(g.quota, 0)} ${g.currency} · Rinde ${(g.apy * 100).toStringAsFixed(1)}% anual',
                       style: const TextStyle(color: textSecondary, fontSize: 12),
                     ),
                     SelectableText(link, style: const TextStyle(color: statusInfo, fontSize: 12)),
@@ -65,7 +66,10 @@ void showInvite(BuildContext context, Group g) {
             Expanded(
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: const Color(0xFF25D366), foregroundColor: bgCanvas),
-                onPressed: () => snack(context, 'Abriendo WhatsApp… (demo)'),
+                onPressed: () {
+                  final text = Uri.encodeComponent('Únete a ${g.name} en Pernil: $link (código ${g.code})');
+                  SolanaWeb.openUrl('https://wa.me/?text=$text');
+                },
                 icon: const Icon(Icons.chat_rounded, size: 18),
                 label: const Text('WhatsApp'),
               ),
@@ -103,9 +107,12 @@ class _GroupScreenState extends State<GroupScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.g.boteId != null) {
+    if (widget.g.live) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Store.of(context).refreshGroupVault(widget.g);
+        if (!mounted) return;
+        final s = Store.of(context);
+        s.refreshGroup(widget.g);
+        s.refreshGroupVault(widget.g);
       });
     }
     if (widget.openInviteOnMount) {
@@ -157,9 +164,18 @@ class _GroupScreenState extends State<GroupScreen> {
     final actions = <Widget>[
       if (g.settled == null)
         IconButton(tooltip: 'Invitar amigos', onPressed: () => showInvite(context, g), icon: const Icon(Icons.person_add_alt_rounded)),
-      if (g.settled == null)
+      if (g.live)
+        IconButton(
+          tooltip: 'Actualizar bote',
+          onPressed: () {
+            s.refreshGroup(g);
+            s.refreshGroupVault(g);
+          },
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      if (g.settled == null && (!g.live || g.isCreator))
         PopupMenuButton<String>(
-          tooltip: 'Simular demo',
+          tooltip: g.live ? 'Opciones de devnet' : 'Simular demo',
           onSelected: (v) {
             if (v == 'ff') s.fastForward(g, 30);
             if (v == 'pay') s.simulateFriendsPay(g);
@@ -173,20 +189,20 @@ class _GroupScreenState extends State<GroupScreen> {
               borderRadius: BorderRadius.circular(99),
               border: Border.all(color: borderSubtle),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.bolt_rounded, size: 15, color: accentPrimary),
-                SizedBox(width: 4),
+                const Icon(Icons.bolt_rounded, size: 15, color: accentPrimary),
+                const SizedBox(width: 4),
                 Text(
-                  'Demo',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textPrimary),
+                  g.live ? 'Devnet' : 'Demo',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textPrimary),
                 ),
               ],
             ),
           ),
-          itemBuilder: (_) => const [
-            PopupMenuItem(
+          itemBuilder: (_) => [
+            const PopupMenuItem(
               value: 'ff',
               child: ListTile(
                 dense: true,
@@ -195,24 +211,26 @@ class _GroupScreenState extends State<GroupScreen> {
                 title: Text('Simular +30 días de yield'),
               ),
             ),
-            PopupMenuItem(
-              value: 'pay',
-              child: ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.groups_rounded),
-                title: Text('Simular aportes de todos'),
+            if (!g.live) ...[
+              const PopupMenuItem(
+                value: 'pay',
+                child: ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.groups_rounded),
+                  title: Text('Simular aportes de todos'),
+                ),
               ),
-            ),
-            PopupMenuItem(
-              value: 'more',
-              child: ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.person_add_rounded),
-                title: Text('Invitar más contactos'),
+              const PopupMenuItem(
+                value: 'more',
+                child: ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.person_add_rounded),
+                  title: Text('Invitar más contactos'),
+                ),
               ),
-            ),
+            ],
           ],
         ),
     ];
@@ -439,7 +457,7 @@ class PotTab extends StatelessWidget {
                         protocol: g.protocol,
                         apy: g.apy,
                         live: g.settled == null && g.vault > 0,
-                        onTap: g.settled == null ? () => _showProtocolSwitcher(context, s, g) : null,
+                        onTap: g.settled == null && (!g.live || g.isCreator) ? () => _showProtocolSwitcher(context, s, g) : null,
                       ),
                     ],
                   ),
@@ -515,8 +533,8 @@ class PotTab extends StatelessWidget {
                     '${g.committed} de ${g.members.length} cuotas de ${usd(g.quota, 0)} · ${days > 0 ? 'faltan $days días' : formatCountdown(g.date)}',
                     style: const TextStyle(color: textSecondary, fontSize: 12),
                   ),
-                  // Botón "Ver Vault en Explorer" cuando wallet conectada
-                  if (s.walletConnected) ...[
+                  // Botón "Ver Vault en Explorer" en botes conectados
+                  if (g.live && g.bovedaPublicKey != null) ...[
                     const SizedBox(height: 10),
                     SizedBox(
                       width: double.infinity,
@@ -644,7 +662,7 @@ class PotTab extends StatelessWidget {
                     style: tabularStyle.copyWith(color: textSecondary, fontSize: 12.5),
                   ),
                 ),
-                if (g.settled == null && g.by(MStatus.invited).isNotEmpty)
+                if (!g.live && g.settled == null && g.by(MStatus.invited).isNotEmpty)
                   TextButton(
                     style: TextButton.styleFrom(minimumSize: const Size(0, 32), padding: const EdgeInsets.symmetric(horizontal: 8)),
                     onPressed: () => s.simulateFriendsPay(g),
@@ -720,10 +738,10 @@ class PotTab extends StatelessWidget {
                             },
                           ),
                         ),
-                        if (m.id != AppStore.me && m.status == MStatus.paid && g.settled == null) ...[
+                        if (m.id != AppStore.me && m.status == MStatus.paid && g.settled == null && (!g.live || (g.isCreator && g.checkInOpen))) ...[
                           const SizedBox(width: 4),
                           IconButton(
-                            tooltip: 'Simular cancelación',
+                            tooltip: g.live ? 'Marcar ausencia' : 'Simular cancelación',
                             icon: const Icon(Icons.person_off_outlined, size: 18, color: textMuted),
                             onPressed: () => _confirmCancel(context, g, m.id),
                           ),
@@ -734,7 +752,7 @@ class PotTab extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 8),
-            if (g.settled == null)
+            if (g.settled == null && (!g.live || g.isCreator))
               OutlinedButton.icon(
                 onPressed: () => s.fastForward(g, 30),
                 icon: const Icon(Icons.fast_forward_rounded, size: 18),
@@ -867,22 +885,90 @@ class _LegendDot extends StatelessWidget {
 
 void _depositSheet(BuildContext context, Group g) {
   final s = Store.of(context);
-  var method = s.walletConnected ? 1 : 0; // Si hay Phantom, preseleccionar wallet
+  final live = g.live;
+  var method = 0; // En demo: 0=Saldo, 1=QR, 2=Tarjeta. En vivo: 0=Directo (wallet o saldo), 1=Enlace Solana Pay
   var sending = false;
+  var loadingLink = false;
+  var toppingUp = false;
+  String? payErr;
+  String? payUrl;
+  String? payRef;
+  String? payDisplay;
+  Timer? pollTimer;
+  var checkingPay = false;
   final isUSDC = g.currency == 'USDC';
+
+  void stopPoll() {
+    pollTimer?.cancel();
+    pollTimer = null;
+  }
+
   showAdaptiveModal(
     context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) {
-        final short = s.balance < g.quota;
+        final solCost = g.quota * s.solPerUsd;
         final estYield = g.quota * g.apy / 365 * max(0, daysUntil(g.date));
-        // Convertir cuota USDC a SOL (aproximación 1 USDC ≈ 0.005 SOL para demo)
-        final solCost = g.quota * 0.005;
+        final demoShort = !live && s.balance < g.quota;
+        final liveShort = live && (isUSDC ? s.usdcBalance + 1e-9 < g.quota : s.solBalance + 1e-9 < solCost);
+        final walletShortGas = live && s.walletConnected && s.solBalance < 0.0005;
+        final short = live ? (liveShort || walletShortGas) : demoShort;
+
+        Future<void> checkLinkNow({bool manual = false}) async {
+          if (payRef == null || checkingPay || !c.mounted) return;
+          if (manual) set(() => checkingPay = true);
+          final ok = await s.checkPayLink(g, payRef!);
+          if (!c.mounted) return;
+          if (ok) {
+            stopPoll();
+            Navigator.pop(c);
+            if (context.mounted) snack(context, 'Aporte confirmado en Solana · ya rinde en ${g.protocol}');
+            return;
+          }
+          if (manual) {
+            set(() => checkingPay = false);
+            if (context.mounted) snack(context, 'Aún no vemos el pago en la red. Si ya pagaste, espera unos segundos.');
+          }
+        }
+
+        Future<void> ensurePayLink() async {
+          if (payUrl != null || loadingLink) return;
+          set(() {
+            loadingLink = true;
+            payErr = null;
+          });
+          try {
+            final res = await s.createPayLink(g);
+            if (!c.mounted) return;
+            set(() {
+              payUrl = res['url'] as String?;
+              payRef = res['reference'] as String?;
+              payDisplay = res['display'] as String?;
+              loadingLink = false;
+            });
+            stopPoll();
+            pollTimer = Timer.periodic(const Duration(seconds: 3), (_) => checkLinkNow());
+          } catch (e) {
+            if (!c.mounted) return;
+            set(() {
+              loadingLink = false;
+              payErr = e.toString();
+            });
+          }
+        }
+
+        final walletPreview = s.wallet.length >= 10
+            ? '${s.wallet.substring(0, 6)}…${s.wallet.substring(s.wallet.length - 4)}'
+            : s.wallet;
+
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ModalHeader(title: 'Aportar ${usd(g.quota, 0)} USDC', subtitle: 'Para ${g.name} · invierte en ${g.protocol}'),
+            ModalHeader(
+              title: 'Aportar ${isUSDC ? '${usd(g.quota, 0)} USDC' : '${solCost.toStringAsFixed(4)} SOL'}',
+              subtitle: 'Para ${g.name} · invierte en ${g.protocol}',
+            ),
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(12),
@@ -923,10 +1009,146 @@ void _depositSheet(BuildContext context, Group g) {
               ),
             ),
             const SizedBox(height: 12),
-            // ── Opciones DEMO (sin wallet) ──
-            if (!s.walletConnected)
+            if (live) ...[
               for (final (i, title, sub, icon) in [
-                (0, 'Saldo SplitYield', 'Disponible ${usd(s.balance)}', Icons.account_balance_wallet_outlined),
+                if (s.walletConnected)
+                  (
+                    0,
+                    'Wallet conectada (${s.walletProvider ?? 'Wallet'})',
+                    '${isUSDC ? '${usd(s.usdcBalance)} disp.' : '${s.solBalance.toStringAsFixed(4)} SOL'} · $walletPreview',
+                    Icons.account_balance_wallet_rounded,
+                  )
+                else
+                  (
+                    0,
+                    'Saldo Pernil',
+                    'Disponible ${usd(s.usdcBalance)} · ${s.solBalance.toStringAsFixed(3)} SOL',
+                    Icons.account_balance_wallet_outlined,
+                  ),
+                (1, 'Enlace de cobro (Solana Pay QR)', 'Paga desde Phantom, Solflare u otra app', Icons.qr_code_rounded),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: HoverCard(
+                    borderColor: method == i ? yieldMint : borderSubtle,
+                    onTap: sending
+                        ? null
+                        : () {
+                            set(() {
+                              method = i;
+                              payErr = null;
+                            });
+                            if (i == 1) ensurePayLink();
+                          },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      child: Row(
+                        children: [
+                          Icon(icon, color: method == i ? yieldMint : textSecondary),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                                Text(sub, style: tabularStyle.copyWith(color: textSecondary, fontSize: 12)),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            method == i ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                            color: method == i ? yieldMint : textMuted,
+                            size: 20,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              if (method == 0 && short)
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  margin: const EdgeInsets.only(bottom: 8),
+                  decoration: BoxDecoration(color: statusWarn.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          walletShortGas
+                              ? 'Necesitas un poco de SOL para firmar la transacción.'
+                              : 'Saldo insuficiente en Devnet para cubrir la cuota.',
+                          style: const TextStyle(color: statusWarn, fontSize: 12),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: toppingUp
+                            ? null
+                            : () async {
+                                set(() => toppingUp = true);
+                                final curr = walletShortGas ? 'SOL' : g.currency;
+                                final e = await s.requestFaucet(curr);
+                                if (!c.mounted) return;
+                                set(() {
+                                  toppingUp = false;
+                                  if (e != null) payErr = e;
+                                });
+                              },
+                        child: Text(
+                          toppingUp ? 'Enviando…' : '+ Faucet ${walletShortGas ? 'SOL' : g.currency}',
+                          style: const TextStyle(color: yieldMint, fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (method == 1) ...[
+                if (loadingLink)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 18),
+                    child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                  )
+                else if (payUrl != null) ...[
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: FakeQr(payUrl!, size: 156),
+                    ),
+                  ),
+                  Center(
+                    child: Text(
+                      'Escanea para pagar ${payDisplay ?? ''} · verificando automáticamente…',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: textSecondary, fontSize: 12),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: payUrl!));
+                            snack(context, 'Enlace Solana Pay copiado');
+                          },
+                          icon: const Icon(Icons.copy_rounded, size: 16),
+                          label: const Text('Copiar enlace'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => SolanaWeb.openDeepLink(payUrl!),
+                          icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                          label: const Text('Abrir wallet'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ] else ...[
+              for (final (i, title, sub, icon) in [
+                (0, 'Saldo Pernil', 'Disponible ${usd(s.balance)}', Icons.account_balance_wallet_outlined),
                 (1, 'Otra wallet (QR)', 'Desde Phantom, Solflare u otra app', Icons.qr_code_rounded),
                 (2, 'Tarjeta de débito o crédito', 'Paga directo y deposita en USDC', Icons.credit_card_rounded),
               ])
@@ -960,206 +1182,139 @@ void _depositSheet(BuildContext context, Group g) {
                     ),
                   ),
                 ),
-            // ── Opción Phantom Wallet (real) ──
-            if (s.walletConnected)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: HoverCard(
-                  borderColor: yieldMint,
+              if (method == 1)
+                Center(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.account_balance_wallet_rounded, color: accentPrimary),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('${s.walletProvider ?? "Phantom"} Wallet', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
-                              Text(
-                                '${s.solBalance.toStringAsFixed(4)} SOL · ${s.wallet.substring(0, 6)}…${s.wallet.substring(s.wallet.length - 4)}',
-                                style: tabularStyle.copyWith(color: textSecondary, fontSize: 12),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.radio_button_checked_rounded, color: yieldMint, size: 20),
-                      ],
-                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: FakeQr('solana:vault-${g.code}?amount=${g.quota}', size: 140),
                   ),
                 ),
-              ),
-            if (s.walletConnected)
-              Container(
-                padding: const EdgeInsets.all(10),
-                margin: const EdgeInsets.only(bottom: 8),
-                decoration: BoxDecoration(
-                  color: accentPrimary.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: accentPrimary.withValues(alpha: 0.2)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.info_outline_rounded, color: accentPrimary, size: 16),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        isUSDC
-                            ? 'Se enviarán ${g.quota.toStringAsFixed(2)} USDC desde tu wallet. ${s.walletProvider ?? "Phantom"} te pedirá confirmar.'
-                            : 'Se enviarán ${solCost.toStringAsFixed(4)} SOL desde tu wallet. ${s.walletProvider ?? "Phantom"} te pedirá confirmar.',
-                        style: const TextStyle(fontSize: 12, color: textSecondary),
+              if (method == 0 && short)
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: statusWarn.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text('Saldo insuficiente para cubrir la cuota.', style: TextStyle(color: statusWarn, fontSize: 12)),
                       ),
-                    ),
-                  ],
+                      TextButton(
+                        onPressed: () {
+                          s.addFunds(g.quota);
+                          set(() {});
+                        },
+                        child: Text('+ Recargar ${usd(g.quota, 0)}', style: const TextStyle(color: yieldMint, fontSize: 12)),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            if (!s.walletConnected && method == 1)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: FakeQr('solana:vault-${g.code}?amount=${g.quota}', size: 140),
-                ),
-              ),
-            if (method == 0 && short && !s.walletConnected)
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(color: statusWarn.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Text('Saldo insuficiente para cubrir la cuota.', style: TextStyle(color: statusWarn, fontSize: 12)),
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        s.addFunds(g.quota);
-                        set(() {});
-                      },
-                      child: Text('+ Recargar ${usd(g.quota, 0)}', style: const TextStyle(color: yieldMint, fontSize: 12)),
-                    ),
-                  ],
-                ),
-              ),
+            ],
+            if (payErr != null) ...[
+              const SizedBox(height: 8),
+              Text(payErr!, style: const TextStyle(color: statusDanger, fontSize: 12.5)),
+            ],
             const SizedBox(height: 10),
             Row(
               children: [
-                Text(s.walletConnected ? 'Red: Solana Devnet' : 'Red: Solana', style: const TextStyle(color: textMuted, fontSize: 12)),
+                Text(live ? 'Red: Solana Devnet' : 'Red: Solana', style: const TextStyle(color: textMuted, fontSize: 12)),
                 const Spacer(),
                 Text(
-                  s.walletConnected ? 'Gas: ~0.000005 SOL' : 'Sin frases semilla · Gas \$0',
+                  live ? (s.walletConnected ? 'Gas: ~0.000005 SOL' : 'Comisión cubierta por Pernil') : 'Sin frases semilla · Gas \$0',
                   style: const TextStyle(color: textSecondary, fontSize: 12),
                 ),
               ],
             ),
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                icon: Icon(
-                  sending
-                      ? Icons.hourglass_top_rounded
-                      : (s.walletConnected ? Icons.send_rounded : (s.faceIdPay ? Icons.fingerprint_rounded : Icons.check_rounded)),
-                  size: 19,
+            if (live && method == 1)
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  icon: checkingPay
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
+                      : const Icon(Icons.verified_rounded, size: 19),
+                  label: Text(checkingPay ? 'Verificando en Solana…' : 'Ya pagué · Verificar'),
+                  onPressed: payRef == null || checkingPay ? null : () => checkLinkNow(manual: true),
                 ),
-                label: Text(
-                  sending
-                      ? 'Enviando transacción...'
-                      : (s.walletConnected
-                            ? (isUSDC
-                                  ? 'Enviar ${g.quota.toStringAsFixed(2)} USDC con ${s.walletProvider ?? "Phantom"}'
-                                  : 'Enviar ${solCost.toStringAsFixed(4)} SOL con ${s.walletProvider ?? "Phantom"}')
-                            : (s.faceIdPay ? 'Confirmar ${usd(g.quota, 0)} con biometría' : 'Confirmar aporte · ${usd(g.quota, 0)}')),
-                ),
-                onPressed: sending || (method == 0 && short && !s.walletConnected)
-                    ? null
-                    : () async {
-                        if (s.walletConnected) {
-                          // ── Transacción REAL con Phantom ──
-                          set(() => sending = true);
-                          try {
-                            final vaultInfo = await SolanaWeb.getVaultInfo();
-                            final vaultAddress = (vaultInfo['exists'] == true && vaultInfo['address'] is String)
-                                ? vaultInfo['address'] as String
-                                : SolanaWeb.vaultAddress;
-
-                            Map<String, dynamic> result;
-                            if (isUSDC) {
-                              result = await SolanaWeb.sendUSDC(vaultAddress, g.quota, groupName: g.name);
+              )
+            else
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  icon: Icon(
+                    sending
+                        ? Icons.hourglass_top_rounded
+                        : (live
+                              ? (s.walletConnected ? Icons.send_rounded : Icons.bolt_rounded)
+                              : (s.faceIdPay ? Icons.fingerprint_rounded : Icons.check_rounded)),
+                    size: 19,
+                  ),
+                  label: Text(
+                    sending
+                        ? 'Procesando en Solana…'
+                        : (live
+                              ? (s.walletConnected
+                                    ? 'Firmar y aportar con ${s.walletProvider ?? "Wallet"}'
+                                    : 'Aportar ${isUSDC ? '${usd(g.quota, 0)} USDC' : '${solCost.toStringAsFixed(4)} SOL'}')
+                              : (s.faceIdPay ? 'Confirmar ${usd(g.quota, 0)} con biometría' : 'Confirmar aporte · ${usd(g.quota, 0)}')),
+                  ),
+                  onPressed: sending || (method == 0 && short)
+                      ? null
+                      : () async {
+                          if (live) {
+                            set(() {
+                              sending = true;
+                              payErr = null;
+                            });
+                            final err = s.walletConnected ? await s.payWithWallet(g) : await s.payCustodial(g);
+                            if (!c.mounted) return;
+                            if (err == null) {
+                              Navigator.pop(c);
+                              if (context.mounted) snack(context, 'Aporte confirmado en Solana · ya rinde en ${g.protocol}');
                             } else {
-                              result = await SolanaWeb.sendSOL(vaultAddress, solCost, groupName: g.name);
+                              set(() {
+                                sending = false;
+                                payErr = err;
+                              });
                             }
-
-                            if (result['success'] == true) {
-                              final txSig = result['signature'] as String?;
-                              s.deposit(
-                                g,
-                                fromWallet: true,
-                                solSpent: isUSDC ? null : solCost,
-                                usdcSpent: isUSDC ? g.quota : null,
-                                txSignature: txSig,
-                              );
-                              await s.refreshWalletBalance();
-                              if (c.mounted) Navigator.pop(c);
-                              if (context.mounted) {
-                                final shortTx = txSig != null && txSig.length > 12 ? '${txSig.substring(0, 12)}...' : (txSig ?? '');
-                                snack(context, 'Aporte confirmado en Solana · TX $shortTx');
-                              }
-                            } else {
-                              set(() => sending = false);
-                              if (context.mounted) {
-                                snack(context, 'No se pudo enviar: ${result['error'] ?? 'error en la transacción'}');
-                              }
-                            }
-                          } catch (e, st) {
-                            set(() => sending = false);
-                            debugPrint('Error en transacción: $e\n$st');
-                            if (context.mounted) snack(context, 'Error: $e');
+                            return;
                           }
-                        } else {
-                          // ── Modo DEMO ──
                           if (s.faceIdPay && !await biometric(c, 'Aportar ${usd(g.quota, 0)} USDC al bote')) return;
                           if (method != 0) s.addFunds(g.quota);
                           s.deposit(g);
                           if (c.mounted) Navigator.pop(c);
                           if (context.mounted) snack(context, 'Aporte confirmado. Ya está rindiendo en ${g.protocol}.');
-                        }
-                      },
+                        },
+                ),
               ),
-            ),
           ],
         );
       },
     ),
-  );
+  ).whenComplete(stopPoll);
 }
 
 void _showVaultInfo(BuildContext context, Group g) {
+  final s = Store.of(context);
   showDialog(
     context: context,
     builder: (c) {
-      // Usamos SolanaWeb para las TXs del vault general,
-      // pero mostramos el balance y dirección del GRUPO, no de la wallet admin.
       return FutureBuilder<Map<String, dynamic>>(
-        future: SolanaWeb.getVaultInfo(),
+        future: s.api.vault(g.code),
         builder: (ctx, snap) {
           final data = snap.data;
           final loading = snap.connectionState != ConnectionState.done;
-          final exists = data?['exists'] == true;
-          // Dirección: preferir la bóveda del grupo, si no la del admin
-          final address = g.bovedaPublicKey ?? (data?['address'] as String? ?? '...');
-          // Balance on-chain del GRUPO (no de la wallet admin)
-          final balanceSOL = g.onchainVault ?? 0.0;
-          final explorerUrl = g.bovedaPublicKey != null
-              ? 'https://explorer.solana.com/address/${g.bovedaPublicKey}?cluster=devnet'
-              : (data?['explorerUrl'] as String? ?? '');
-          final recentTxs = (data?['recentTxs'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+          final hasError = snap.hasError;
+          final address = (data?['address'] as String?) ?? g.bovedaPublicKey ?? '...';
+          final ready = data?['ready'] == true;
+          final balance = (data?['balance'] as num?)?.toDouble() ?? g.onchainVault ?? 0.0;
+          final explorerUrl = 'https://explorer.solana.com/address/$address?cluster=devnet';
 
           return AlertDialog(
             title: const Row(
               children: [
                 Icon(Icons.account_balance_rounded, color: accentPrimary, size: 22),
                 SizedBox(width: 8),
-                Text('Vault SplitYield', style: TextStyle(fontSize: 17)),
+                Text('Bóveda del bote', style: TextStyle(fontSize: 17)),
               ],
             ),
             content: SizedBox(
@@ -1172,98 +1327,76 @@ void _showVaultInfo(BuildContext context, Group g) {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Status
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: (exists ? yieldMint : statusDanger).withValues(alpha: 0.1),
+                            color: (hasError ? statusWarn : yieldMint).withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Row(
                             children: [
-                              Icon(exists ? Icons.check_circle : Icons.error, color: exists ? yieldMint : statusDanger, size: 18),
+                              Icon(
+                                hasError ? Icons.cloud_off_rounded : Icons.check_circle,
+                                color: hasError ? statusWarn : yieldMint,
+                                size: 18,
+                              ),
                               const SizedBox(width: 8),
-                              Text(
-                                exists ? 'Vault activo en Solana Devnet' : 'Vault no encontrado',
-                                style: TextStyle(color: exists ? yieldMint : statusDanger, fontSize: 13, fontWeight: FontWeight.w600),
+                              Expanded(
+                                child: Text(
+                                  hasError
+                                      ? 'No se pudo consultar la red ahora'
+                                      : (ready ? 'Bóveda activa en Solana Devnet' : 'Bóveda lista (se activa en el primer pago)'),
+                                  style: TextStyle(
+                                    color: hasError ? statusWarn : yieldMint,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
                         ),
-                        if (exists) ...[
-                          const SizedBox(height: 14),
-                          const Text(
-                            'Dirección',
-                            style: TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 4),
-                          GestureDetector(
-                            onTap: () {
-                              Clipboard.setData(ClipboardData(text: address));
-                              snack(context, 'Dirección copiada');
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                              decoration: BoxDecoration(color: surface2, borderRadius: BorderRadius.circular(8)),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(address, style: monoStyle.copyWith(fontSize: 11.5), overflow: TextOverflow.ellipsis),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  const Icon(Icons.copy_rounded, size: 14, color: textSecondary),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          const Text(
-                            'Balance del Bote (grupo)',
-                            style: TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            g.currency == 'SOL'
-                                ? '${balanceSOL.toStringAsFixed(6)} SOL'
-                                : '\$${balanceSOL.toStringAsFixed(2)} USDC',
-                            style: tabularStyle.copyWith(fontSize: 20, fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 14),
-                          if (recentTxs.isNotEmpty) ...[
-                            const Text(
-                              'Transacciones recientes',
-                              style: TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600),
-                            ),
-                            const SizedBox(height: 6),
-                            ...recentTxs
-                                .take(5)
-                                .map(
-                                  (tx) => Padding(
-                                    padding: const EdgeInsets.only(bottom: 4),
-                                    child: Row(
-                                      children: [
-                                        const Icon(Icons.receipt_long_rounded, size: 13, color: textSecondary),
-                                        const SizedBox(width: 6),
-                                        Expanded(
-                                          child: Text(
-                                            (tx['message'] as String?) ?? '',
-                                            style: const TextStyle(fontSize: 11, color: textSecondary),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'Dirección en Solana',
+                          style: TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 4),
+                        GestureDetector(
+                          onTap: () {
+                            Clipboard.setData(ClipboardData(text: address));
+                            snack(context, 'Dirección copiada');
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            decoration: BoxDecoration(color: surface2, borderRadius: BorderRadius.circular(8)),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(address, style: monoStyle.copyWith(fontSize: 11.5), overflow: TextOverflow.ellipsis),
                                 ),
-                          ],
-                        ],
+                                const SizedBox(width: 6),
+                                const Icon(Icons.copy_rounded, size: 14, color: textSecondary),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'Balance on-chain del bote',
+                          style: TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          g.currency == 'SOL' ? '${balance.toStringAsFixed(6)} SOL' : '\$${balance.toStringAsFixed(2)} USDC',
+                          style: tabularStyle.copyWith(fontSize: 20, fontWeight: FontWeight.w700),
+                        ),
                       ],
                     ),
             ),
             actions: [
               TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cerrar')),
-              if (exists)
+              if (address != '...')
                 FilledButton.icon(
                   onPressed: () => SolanaWeb.openUrl(explorerUrl),
                   icon: const Icon(Icons.open_in_new_rounded, size: 16),
@@ -1283,7 +1416,7 @@ void _confirmCancel(BuildContext context, Group g, String uid) {
   final self = uid == AppStore.me;
   final refundAmount = g.quota * (1 - g.penalty);
   final penaltyAmount = g.quota * g.penalty;
-  final solRefund = refundAmount * 0.005; // Conversión USDC→SOL para devnet
+  final solRefund = refundAmount * s.solPerUsd;
   final isUSDC = g.currency == 'USDC';
 
   showDialog(
@@ -1292,7 +1425,11 @@ void _confirmCancel(BuildContext context, Group g, String uid) {
       bool processing = false;
       return StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
-          title: Text(self ? '¿Cancelar tu asistencia?' : 'Simular: ${m.name} cancela'),
+          title: Text(
+            self
+                ? '¿Cancelar tu asistencia?'
+                : (g.live ? 'Marcar ausencia de ${m.name}' : 'Simular: ${m.name} cancela'),
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1301,7 +1438,7 @@ void _confirmCancel(BuildContext context, Group g, String uid) {
                 'Retención: ${usd(penaltyAmount)} pasan al bote de quienes sí asisten.\n'
                 'Devolución: ${usd(refundAmount)} ${self ? 'vuelven a tu saldo' : 'vuelven a ${m.name}'}.',
               ),
-              if (s.walletConnected && self) ...[
+              if (g.live) ...[
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(10),
@@ -1317,8 +1454,8 @@ void _confirmCancel(BuildContext context, Group g, String uid) {
                       Expanded(
                         child: Text(
                           isUSDC
-                              ? 'Se te devolverán ${refundAmount.toStringAsFixed(2)} USDC a tu wallet via transacción on-chain.'
-                              : 'Se te devolverán ${solRefund.toStringAsFixed(4)} SOL a tu wallet via transacción on-chain.',
+                              ? 'Se devolverán ${refundAmount.toStringAsFixed(2)} USDC desde la bóveda del bote.'
+                              : 'Se devolverán ${solRefund.toStringAsFixed(4)} SOL desde la bóveda del bote.',
                           style: const TextStyle(fontSize: 12.5, color: yieldMint),
                         ),
                       ),
@@ -1345,43 +1482,20 @@ void _confirmCancel(BuildContext context, Group g, String uid) {
               onPressed: processing
                   ? null
                   : () async {
-                      if (s.walletConnected && self) {
-                        // ── Cancelación con transacción REAL via ApiClient ──
+                      if (g.live) {
                         set(() => processing = true);
-                        try {
-                          Map<String, dynamic> result;
-                          if (isUSDC) {
-                            result = await s.api.vaultRefundUSDC(s.wallet, refundAmount, reason: 'Cancelación de ${g.name}');
+                        final err = await s.cancelAsync(g, uid);
+                        if (!c.mounted) return;
+                        Navigator.pop(c);
+                        if (context.mounted) {
+                          if (err != null) {
+                            snack(context, err);
                           } else {
-                            result = await s.api.vaultRefundSOL(s.wallet, solRefund, reason: 'Cancelación de ${g.name}');
+                            final amountLabel = isUSDC ? '${refundAmount.toStringAsFixed(2)} USDC' : '${solRefund.toStringAsFixed(4)} SOL';
+                            snack(context, 'Cancelación confirmada · Reembolso de $amountLabel enviado');
                           }
-                          if (result['success'] == true) {
-                            final txSig = result['signature'] as String?;
-                            final err = s.cancel(g, uid, refundTxSignature: txSig, refundedSOL: isUSDC ? 0 : solRefund);
-                            // Actualizar balance
-                            await s.refreshWalletBalance();
-                            if (c.mounted) Navigator.pop(c);
-                            if (context.mounted) {
-                              if (err != null) {
-                                snack(context, err);
-                              } else {
-                                final amountLabel = isUSDC ? '${refundAmount.toStringAsFixed(2)} USDC' : '${solRefund.toStringAsFixed(4)} SOL';
-                                final txLabel = txSig == null ? '' : ' · TX ${txSig.length > 8 ? '${txSig.substring(0, 8)}…' : txSig}';
-                                snack(context, 'Cancelación confirmada. Reembolso de $amountLabel$txLabel');
-                              }
-                            }
-                          } else {
-                            set(() => processing = false);
-                            if (context.mounted) {
-                              snack(context, 'No se pudo reembolsar: ${result['error'] ?? 'error desconocido'}');
-                            }
-                          }
-                        } catch (e) {
-                          set(() => processing = false);
-                          if (context.mounted) snack(context, 'Algo salió mal: $e');
                         }
                       } else {
-                        // ── Modo DEMO ──
                         final err = s.cancel(g, uid);
                         Navigator.pop(c);
                         if (err != null && context.mounted) snack(context, err);
@@ -2074,9 +2188,16 @@ class _ExpensesTabState extends State<ExpensesTab> {
                           label: const Text('Recibo', style: TextStyle(fontSize: 11.5)),
                           onPressed: () => _showReceiptModal(context, g, e, payer?.name ?? 'Integrante'),
                         ),
+                      if (e.explorerUrl != null)
+                        ActionChip(
+                          visualDensity: VisualDensity.compact,
+                          avatar: const Icon(Icons.open_in_new_rounded, size: 14, color: accentPrimary),
+                          label: const Text('Ver TX', style: TextStyle(fontSize: 11.5)),
+                          onPressed: () => SolanaWeb.openUrl(e.explorerUrl!),
+                        ),
                     ],
                   ),
-                  if (!(e.status == EStatus.pending && canVote && e.payerId != AppStore.me) && e.status == EStatus.pending && g.settled == null)
+                  if (!g.live && !(e.status == EStatus.pending && canVote && e.payerId != AppStore.me) && e.status == EStatus.pending && g.settled == null)
                     TextButton(
                       onPressed: () {
                         s.approveExpenseDemo(g, e);
@@ -2112,7 +2233,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
                         ),
                         onPressed: () {
                           s.voteExpense(g, e, true);
-                          if (e.status == EStatus.paid) snack(context, 'Reembolsados ${usd(e.amount)} USDC a ${payer?.name ?? ''}');
+                          if (!g.live && e.status == EStatus.paid) snack(context, 'Reembolsados ${usd(e.amount)} USDC a ${payer?.name ?? ''}');
                         },
                         icon: Icon(e.yes.contains(AppStore.me) ? Icons.check_circle_rounded : Icons.check_rounded, size: 18),
                         label: Text(e.yes.contains(AppStore.me) ? 'Aprobado' : 'Aprobar'),
@@ -2210,6 +2331,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
     final d = TextEditingController(), a = TextEditingController();
     var cat = 'Comida';
     var scanState = 0; // 0: idle, 1: scanning, 2: scanned
+    var sending = false;
     String? err;
 
     const ocrSamples = {
@@ -2304,15 +2426,38 @@ class _ExpensesTabState extends State<ExpensesTab> {
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: () {
-                  final amt = double.tryParse(a.text.replaceAll(',', '.')) ?? 0;
-                  if (d.text.trim().isEmpty) return set(() => err = 'Agrega una descripción del gasto');
-                  final submitErr = s.addExpense(g, d.text.trim(), amt, cat, hasReceipt: scanState == 2);
-                  if (submitErr != null) return set(() => err = submitErr);
-                  Navigator.pop(c);
-                  snack(context, 'Gasto enviado. Avisamos al grupo para aprobarlo.');
-                },
-                child: const Text('Enviar al grupo'),
+                onPressed: sending
+                    ? null
+                    : () async {
+                        final amt = double.tryParse(a.text.replaceAll(',', '.')) ?? 0;
+                        if (d.text.trim().isEmpty) return set(() => err = 'Agrega una descripción del gasto');
+                        if (!g.live) {
+                          final submitErr = s.addExpense(g, d.text.trim(), amt, cat, hasReceipt: scanState == 2);
+                          if (submitErr != null) return set(() => err = submitErr);
+                          Navigator.pop(c);
+                          snack(context, 'Gasto enviado. Avisamos al grupo para aprobarlo.');
+                          return;
+                        }
+                        if (amt <= 0) return set(() => err = 'Ingresa un monto mayor a \$0');
+                        set(() {
+                          sending = true;
+                          err = null;
+                        });
+                        final submitErr = await s.addExpenseLive(g, d.text.trim(), amt, cat, hasReceipt: scanState == 2);
+                        if (!c.mounted) return;
+                        if (submitErr != null) {
+                          set(() {
+                            sending = false;
+                            err = submitErr;
+                          });
+                        } else {
+                          Navigator.pop(c);
+                          if (context.mounted) snack(context, 'Gasto enviado al grupo.');
+                        }
+                      },
+                child: sending
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
+                    : const Text('Enviar al grupo'),
               ),
             ),
           ],
@@ -2337,6 +2482,7 @@ class CloseTab extends StatefulWidget {
 
 class _CloseTabState extends State<CloseTab> {
   bool _projectPendingAsFlaked = true;
+  bool _settling = false;
 
   @override
   Widget build(BuildContext context) {
@@ -2345,7 +2491,7 @@ class _CloseTabState extends State<CloseTab> {
     final st = g.settled ?? g.computeSettlement(projectPendingAsFlaked: _projectPendingAsFlaked);
     final mine = g.maybeMember(AppStore.me)?.status ?? MStatus.invited;
     final attendedCount = g.by(MStatus.attended).length;
-    final canSettle = g.settled == null && g.checkInOpen && attendedCount > 0;
+    final canSettle = g.settled == null && g.checkInOpen && attendedCount > 0 && (!g.live || g.isCreator);
     final committedRoster = g.members.where((m) => m.status != MStatus.invited).toList();
     final pendingExpCount = g.pendingExpensesCount;
 
@@ -2379,14 +2525,16 @@ class _CloseTabState extends State<CloseTab> {
                       ),
                       const SizedBox(height: 12),
                       if (!g.checkInOpen)
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: () => s.openCheckIn(g),
-                            icon: const Icon(Icons.event_available_rounded, size: 18),
-                            label: const Text('Simular que llegó el día'),
-                          ),
-                        )
+                        (!g.live || g.isCreator)
+                            ? SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed: () => s.openCheckIn(g),
+                                  icon: const Icon(Icons.event_available_rounded, size: 18),
+                                  label: Text(g.live ? 'Abrir confirmación de asistencia' : 'Simular que llegó el día'),
+                                ),
+                              )
+                            : const Pill('Esperando a que el organizador abra el check-in', textSecondary)
                       else ...[
                         if (mine == MStatus.paid)
                           SizedBox(
@@ -2414,7 +2562,7 @@ class _CloseTabState extends State<CloseTab> {
                               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: textSecondary, letterSpacing: -0.05),
                             ),
                             const Spacer(),
-                            if (g.by(MStatus.paid).isNotEmpty)
+                            if (g.by(MStatus.paid).isNotEmpty && (!g.live || g.isCreator))
                               TextButton(
                                 onPressed: () => s.checkInAll(g),
                                 child: const Text('Confirmar todos', style: TextStyle(color: accentPrimary, fontSize: 12)),
@@ -2441,23 +2589,27 @@ class _CloseTabState extends State<CloseTab> {
                                       style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
                                     ),
                                   ),
-                                  if (m.status == MStatus.paid) ...[
-                                    TextButton(
-                                      onPressed: () => s.checkIn(g, m.id),
-                                      child: const Text('Llegó', style: TextStyle(color: yieldMint, fontSize: 12)),
-                                    ),
-                                    TextButton(
-                                      onPressed: () {
-                                        if (m.id == AppStore.me && s.walletConnected) {
-                                          _confirmCancel(context, g, m.id);
-                                        } else {
-                                          final err = s.cancel(g, m.id);
-                                          if (err != null) snack(context, err);
-                                        }
-                                      },
-                                      child: const Text('Faltó', style: TextStyle(color: statusDanger, fontSize: 12)),
-                                    ),
-                                  ] else if (m.status == MStatus.attended)
+                                  if (m.status == MStatus.paid && (!g.live || g.isCreator || m.id == AppStore.me)) ...[
+                                    if (!g.live || g.isCreator || m.id == AppStore.me)
+                                      TextButton(
+                                        onPressed: () => s.checkIn(g, m.id),
+                                        child: const Text('Llegó', style: TextStyle(color: yieldMint, fontSize: 12)),
+                                      ),
+                                    if (!g.live || g.isCreator || m.id == AppStore.me)
+                                      TextButton(
+                                        onPressed: () {
+                                          if (g.live) {
+                                            _confirmCancel(context, g, m.id);
+                                          } else {
+                                            final err = s.cancel(g, m.id);
+                                            if (err != null) snack(context, err);
+                                          }
+                                        },
+                                        child: const Text('Faltó', style: TextStyle(color: statusDanger, fontSize: 12)),
+                                      ),
+                                  ] else if (m.status == MStatus.paid)
+                                    const Pill('Pendiente', statusWarn)
+                                  else if (m.status == MStatus.attended)
                                     const Pill('Asistió', statusInfo)
                                   else
                                     const Pill('Canceló', statusDanger),
@@ -2511,7 +2663,7 @@ class _CloseTabState extends State<CloseTab> {
                           child: OutlinedButton.icon(
                             onPressed: () {
                               final txt =
-                                  'SplitYield · ${g.name}\nAsistentes: ${st.attendees} · Cancelaciones: ${st.flakers}\nBote repartido: ${usd(st.pool)} USDC (${usd(st.perAttendee)} c/u)';
+                                  'Pernil · ${g.name}\nAsistentes: ${st.attendees} · Cancelaciones: ${st.flakers}\nBote repartido: ${usd(st.pool)} USDC (${usd(st.perAttendee)} c/u)';
                               Clipboard.setData(ClipboardData(text: txt));
                               snack(context, 'Resumen de cierre copiado');
                             },
@@ -2627,7 +2779,7 @@ class _CloseTabState extends State<CloseTab> {
                                     entry.deposited == 0
                                         ? 'No aportó · \$0.00'
                                         : entry.penaltyPaid > 0
-                                        ? 'Aportó ${usd(entry.deposited, 0)} · Retención -${usd(entry.penaltyPaid, 0)} → Recibe ${usd(entry.finalPayout)}'
+                                        ? 'Aportó ${usd(entry.deposited, 0)} · Retención −${usd(entry.penaltyPaid)} → Recibe ${usd(entry.finalPayout)}'
                                         : 'Aportó ${usd(entry.deposited, 0)} → Recibe ${usd(entry.finalPayout)}${entry.reimbursedMidTrip > 0 ? ' (+${usd(entry.reimbursedMidTrip, 0)} reembolsado)' : ''}',
                                     style: tabularStyle.copyWith(color: textSecondary, fontSize: 11.5),
                                   ),
@@ -2636,7 +2788,7 @@ class _CloseTabState extends State<CloseTab> {
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              entry.deposited == 0 ? '\$0.00' : '${entry.netDelta >= 0 ? '+' : ''}${usd(entry.netDelta)}',
+                              entry.deposited == 0 ? '\$0.00' : '${entry.netDelta >= 0 ? '+' : '−'}${usd(entry.netDelta.abs())}',
                               style: tabularStyle.copyWith(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 13,
@@ -2653,11 +2805,13 @@ class _CloseTabState extends State<CloseTab> {
             const SizedBox(height: 14),
 
             if (g.settled == null) ...[
-              if (!g.checkInOpen || attendedCount == 0)
+              if (!g.checkInOpen || attendedCount == 0 || (g.live && !g.isCreator))
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    !g.checkInOpen
+                    g.live && !g.isCreator
+                        ? 'Solo quien creó el bote puede cerrarlo y repartir los fondos.'
+                        : !g.checkInOpen
                         ? 'Habilita la confirmación de asistencia arriba antes de cerrar el bote.'
                         : 'Confirma al menos 1 asistente para poder repartir el bote.',
                     textAlign: TextAlign.center,
@@ -2665,7 +2819,7 @@ class _CloseTabState extends State<CloseTab> {
                   ),
                 ),
               FilledButton(
-                onPressed: !canSettle
+                onPressed: !canSettle || _settling
                     ? null
                     : () async {
                         final closingPreview = g.computeSettlement(projectPendingAsFlaked: true);
@@ -2674,7 +2828,7 @@ class _CloseTabState extends State<CloseTab> {
                           builder: (c) => AlertDialog(
                             title: const Text('¿Cerrar y repartir el bote?'),
                             content: Text(
-                              '• ${closingPreview.attendees} asistente(s) reciben ${usd(closingPreview.perAttendee)} USDC c/u (Gas \$0).\n'
+                              '• ${closingPreview.attendees} asistente(s) reciben ${usd(closingPreview.perAttendee)} ${g.currency} c/u.\n'
                               '${closingPreview.pendingCheckIns > 0 ? '• ${closingPreview.pendingCheckIns} sin confirmar aplican como cancelación.\n' : ''}'
                               '${pendingExpCount > 0 ? '• Tienes $pendingExpCount gasto(s) pendiente(s) que no se reembolsarán.' : '• Se retira todo de ${g.protocol} al instante.'}',
                             ),
@@ -2685,42 +2839,17 @@ class _CloseTabState extends State<CloseTab> {
                           ),
                         );
                         if (ok == true) {
-                          if (s.walletConnected) {
-                            final myStatus = g.maybeMember(AppStore.me)?.status;
-                            final payoutUsdc = myStatus == MStatus.attended
-                                ? closingPreview.perAttendee
-                                : (myStatus == MStatus.paid ? closingPreview.flakerRefund : 0.0);
-                            if (payoutUsdc > 0) {
-                              final isUSDC = g.currency == 'USDC';
-                              Map<String, dynamic> res;
-                              if (isUSDC) {
-                                if (context.mounted) {
-                                  snack(context, '⏳ Liquidando ${payoutUsdc.toStringAsFixed(2)} USDC desde el vault...');
-                                }
-                                res = await s.api.vaultSettleUSDC(s.wallet, payoutUsdc, groupName: g.name);
+                          if (g.live) {
+                            setState(() => _settling = true);
+                            final err = await s.settleLive(g);
+                            if (!mounted) return;
+                            setState(() => _settling = false);
+                            if (context.mounted) {
+                              if (err != null) {
+                                snack(context, err);
                               } else {
-                                final solPayout = payoutUsdc * 0.005;
-                                if (context.mounted) {
-                                  snack(context, '⏳ Liquidando ${solPayout.toStringAsFixed(4)} SOL desde el vault...');
-                                }
-                                res = await s.api.vaultSettleSOL(s.wallet, solPayout, groupName: g.name);
+                                snack(context, 'Bote cerrado: reparto enviado desde la bóveda');
                               }
-                              if (res['success'] == true) {
-                                final txSig = res['signature'] as String?;
-                                final settledAmount = isUSDC ? payoutUsdc : payoutUsdc * 0.005;
-                                final r = s.closeAndSettle(g, txSignature: txSig, settledSOL: settledAmount);
-                                await s.refreshWalletBalance();
-                                if (context.mounted) {
-                                  final shortTx = txSig != null && txSig.length > 12 ? '${txSig.substring(0, 12)}…' : (txSig ?? '');
-                                  final amountLabel = isUSDC ? '${payoutUsdc.toStringAsFixed(2)} USDC' : '${settledAmount.toStringAsFixed(4)} SOL';
-                                  snack(context, 'Bote liquidado: ${usd(r.perAttendee)} ($amountLabel) · TX $shortTx');
-                                }
-                              } else if (context.mounted) {
-                                snack(context, 'No se pudo liquidar en Solana: ${res['error'] ?? 'error desconocido'}');
-                              }
-                            } else {
-                              final r = s.closeAndSettle(g);
-                              if (context.mounted) snack(context, 'Bote cerrado: ${usd(r.perAttendee)} enviados a cada asistente');
                             }
                           } else {
                             final r = s.closeAndSettle(g);
@@ -2728,7 +2857,9 @@ class _CloseTabState extends State<CloseTab> {
                           }
                         }
                       },
-                child: const Text('Cerrar plan y repartir'),
+                child: _settling
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
+                    : const Text('Cerrar plan y repartir'),
               ),
             ],
           ],

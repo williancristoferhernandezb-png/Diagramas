@@ -1,9 +1,9 @@
-# SplitYield — Especificación Completa de Endpoints Backend (REST + Solana Actions)
+# Pernil — Especificación Completa de Endpoints Backend (REST + Solana Actions)
 
-Este documento define todos los endpoints que necesita el frontend de **SplitYield** (`lib/store.dart`, `lib/auth.dart`, `lib/home.dart`, `lib/group.dart`) junto con sus **Requests**, **Responses** y reglas de negocio exactas.
+Este documento define todos los endpoints que necesita el frontend de **Pernil** (`lib/store.dart`, `lib/auth.dart`, `lib/home.dart`, `lib/group.dart`) junto con sus **Requests**, **Responses** y reglas de negocio exactas.
 
-- **Base URL API:** `https://api.splityield.app/v1`
-- **Base URL Solana Blinks:** `https://splityield.app/api/actions`
+- **Base URL API:** `https://api.pernil.app/v1`
+- **Base URL Solana Blinks:** `https://pernil.app/api/actions`
 - **Autenticación:** `Authorization: Bearer <jwt>` (excepto endpoints públicos de auth y `GET /api/actions/...`)
 - **Content-Type:** `application/json` (excepto OCR de recibos que usa `multipart/form-data`)
 - **Moneda:** Todos los montos están expresados en **USDC** (6 decimales on-chain, retornados como `number` en JSON).
@@ -116,7 +116,7 @@ Login mediante **Passkey / Biometría**, **Google** o **Apple** usando el token 
     "id": "usr_01",
     "name": "Alex",
     "emoji": "🦊",
-    "email": "alex@splityield.app",
+    "email": "alex@pernil.app",
     "authMethod": "Face ID / Huella",
     "wallet": "7xKp9mQ2vR8nL4wZ1sB6cT3yD5fH8jN2pW4qE9mA",
     "balance": 150.0,
@@ -152,7 +152,7 @@ Obtiene el perfil del usuario, métricas de portafolio, rendimiento total y tasa
   "id": "usr_01",
   "name": "Alex",
   "emoji": "🦊",
-  "email": "alex@splityield.app",
+  "email": "alex@pernil.app",
   "authMethod": "Face ID / Huella",
   "wallet": "7xKp9mQ2vR8nL4wZ1sB6cT3yD5fH8jN2pW4qE9mA",
   "gasSponsored": true,
@@ -345,8 +345,8 @@ Crea un nuevo bote en Supabase, despliega/asigna el escrow en Solana y crea la p
   "protocol": "Lulo",
   "date": "2026-12-27T15:00:00Z",
   "escrowAddress": "Escrow9vP2mR8nL4wZ1sB6cT3yD5fH8jN2pW4qE9m",
-  "inviteUrl": "https://splityield.app/b/PLAYA8",
-  "blinkUrl": "solana-action:https://splityield.app/api/actions/groups/PLAYA8",
+  "inviteUrl": "https://pernil.app/b/PLAYA8",
+  "blinkUrl": "solana-action:https://pernil.app/api/actions/groups/PLAYA8",
   "checkInOpen": false,
   "vault": 0.0,
   "yieldEarned": 0.0,
@@ -592,7 +592,7 @@ Endpoint público estándar de **Solana Actions (Blink)** para que WhatsApp/X/Di
 **Response `200 OK`**
 ```json
 {
-  "icon": "https://splityield.app/icons/Icon-512.png",
+  "icon": "https://pernil.app/icons/Icon-512.png",
   "title": "Únete a 🌴 Viaje a Tulum",
   "description": "Aporte: $100 USDC · Rinde 6.5% anual en Lulo · Retención anti-cancelación: 50%.",
   "label": "Aportar $100 USDC",
@@ -744,7 +744,7 @@ Procesa una foto o PDF de ticket (`multipart/form-data` con campo `file` y `cate
 **Response `200 OK`**
 ```json
 {
-  "receiptUrl": "https://cdn.splityield.app/receipts/rec_8821.jpg",
+  "receiptUrl": "https://cdn.pernil.app/receipts/rec_8821.jpg",
   "extracted": {
     "desc": "Cena en la playa",
     "amount": 64.50,
@@ -773,7 +773,7 @@ Lista los gastos del bote ordenados por prioridad (pendientes de tu voto primero
       "amount": 120.0,
       "category": "Alojamiento",
       "hasReceipt": true,
-      "receiptUrl": "https://cdn.splityield.app/receipts/rec_101.jpg",
+      "receiptUrl": "https://cdn.pernil.app/receipts/rec_101.jpg",
       "status": "pending",
       "yes": ["usr_02", "usr_03"],
       "no": [],
@@ -796,7 +796,7 @@ Crea una solicitud de reembolso desde el bote. Valida que el usuario haya aporta
   "amount": 64.5,
   "category": "Comida",
   "hasReceipt": true,
-  "receiptUrl": "https://cdn.splityield.app/receipts/rec_8821.jpg"
+  "receiptUrl": "https://cdn.pernil.app/receipts/rec_8821.jpg"
 }
 ```
 
@@ -809,7 +809,7 @@ Crea una solicitud de reembolso desde el bote. Valida que el usuario haya aporta
   "amount": 64.5,
   "category": "Comida",
   "hasReceipt": true,
-  "receiptUrl": "https://cdn.splityield.app/receipts/rec_8821.jpg",
+  "receiptUrl": "https://cdn.pernil.app/receipts/rec_8821.jpg",
   "status": "pending",
   "yes": ["usr_01"],
   "no": [],

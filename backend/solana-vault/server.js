@@ -1,4 +1,4 @@
-// server.js — Backend real de SplitYield conectado a Solana Devnet
+// server.js — Backend real de Pernil conectado a Solana Devnet
 const express = require('express');
 const fs = require('fs');
 const {
@@ -12,10 +12,19 @@ const {
 const path = require('path');
 
 const app = express();
+app.set('trust proxy', 1);
+// CORS: ALLOWED_ORIGINS="https://mi-app.vercel.app,http://localhost:8080" (vacío = cualquier origen).
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
 app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  const origin = req.headers.origin;
+  if (!ALLOWED_ORIGINS.length) res.header('Access-Control-Allow-Origin', '*');
+  else if (origin && ALLOWED_ORIGINS.includes(origin)) {
+    res.header('Access-Control-Allow-Origin', origin);
+    res.header('Vary', 'Origin');
+  }
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Admin-Key');
+  res.header('X-Content-Type-Options', 'nosniff');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
@@ -250,6 +259,33 @@ if (serverState.botes.length > 0) {
 // ═══════════════════════════════════════════
 //  API: Status de conexión
 // ═══════════════════════════════════════════
+// ═══════════════════════════════════════════
+//  API principal (auth, botes compartidos, cobros y pagos): src/api.js
+// ═══════════════════════════════════════════
+const { mountApi } = require('./src/api');
+const api = mountApi(app, {
+  connection,
+  getAdmin: () => serverState.adminWallet,
+  getUsdcMint: () => serverState.usdcMint,
+  log: logTx,
+  baseDir: __dirname,
+});
+
+// Las rutas antiguas mueven fondos sin saber quién llama: solo con X-Admin-Key = ADMIN_API_KEY.
+// En local (sin RENDER ni NODE_ENV=production) siguen abiertas para pruebas.
+const IS_PROD = !!process.env.RENDER || process.env.NODE_ENV === 'production';
+function requireAdmin(req, res, next) {
+  const key = process.env.ADMIN_API_KEY;
+  if (key ? req.headers['x-admin-key'] === key : !IS_PROD) return next();
+  res.status(403).json({ error: 'Ruta administrativa: requiere X-Admin-Key' });
+}
+app.use([
+  '/api/wallet', '/api/setup', '/api/bote', '/api/botes', '/api/log', '/api/explorer',
+  '/api/vault/refund', '/api/vault/refund-usdc', '/api/vault/settle', '/api/vault/settle-usdc', '/api/vault/record-deposit',
+  // Acuñar USDC sin límite: solo administración. Los usuarios usan /api/me/faucet (con sesión y límite).
+  '/api/mint-test-usdc',
+], requireAdmin);
+
 app.get('/api/status', async (req, res) => {
   try {
     const slot = await connection.getSlot();
@@ -278,6 +314,7 @@ app.get('/api/status', async (req, res) => {
       adminWallet: serverState.adminWallet ? serverState.adminWallet.publicKey.toBase58() : null,
       adminSOL: adminSOL / LAMPORTS_PER_SOL,
       usdcMint: serverState.usdcMint ? serverState.usdcMint.toBase58() : null,
+      programId: require('./src/program').getProgramId().toBase58(),
       botes: serverState.botes.length,
       txCount: serverState.txLog.length,
       setupComplete: !!(serverState.adminWallet && serverState.usdcMint),
@@ -887,7 +924,7 @@ async function sendSolFromVault({ toAddress, lamports, reason, label }) {
   }
 
   const amountSOL = amountLamports / LAMPORTS_PER_SOL;
-  logTx('info', `${label}: ${amountSOL} SOL → ${toAddress.slice(0, 8)}... (${reason || 'SplitYield'})`);
+  logTx('info', `${label}: ${amountSOL} SOL → ${toAddress.slice(0, 8)}... (${reason || 'Pernil'})`);
 
   const tx = new Transaction().add(
     SystemProgram.transfer({
@@ -1323,19 +1360,19 @@ function calculateSimulatedYield(state) {
 }
 
 // ── Depositar fondos de un bote en Lulo ──
-app.post('/api/lulo/deposit', async (req, res) => {
+app.post('/api/lulo/deposit', requireAdmin, async (req, res) => {
   try {
     const { boteId, amount } = req.body;
     if (!boteId) return res.status(400).json({ error: 'boteId requerido' });
-    
+
     const usdcAmount = Number(amount) || 0;
     if (usdcAmount <= 0) return res.status(400).json({ error: 'amount debe ser > 0' });
 
     const state = getYieldState(boteId);
 
     if (IS_MAINNET && LULO_API_KEY) {
+      if (!serverState.adminWallet) return res.status(503).json({ error: 'Wallet del servidor no configurada' });
       // ── MAINNET: Llamada real a Lulo API ──
-      const fetch = (await import('node-fetch')).default;
       const depositResp = await fetch(`${LULO_BASE_URL}/v1/generate.transactions.deposit?priorityFee=50000`, {
         method: 'POST',
         headers: {
@@ -1343,7 +1380,7 @@ app.post('/api/lulo/deposit', async (req, res) => {
           'x-api-key': LULO_API_KEY,
         },
         body: JSON.stringify({
-          owner: adminWallet.publicKey.toString(),
+          owner: serverState.adminWallet.publicKey.toString(),
           mintAddress: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC Mainnet
           depositType: 'protected',
           amount: Math.round(usdcAmount * 1_000_000), // 6 decimales
@@ -1356,16 +1393,15 @@ app.post('/api/lulo/deposit', async (req, res) => {
       }
 
       const txData = await depositResp.json();
-      
+
       // Firmar y enviar la transacción generada por Lulo
-      // (txData contiene la transacción serializada)
       if (txData.transaction) {
         const txBuf = Buffer.from(txData.transaction, 'base64');
         const tx = Transaction.from(txBuf);
-        tx.sign(adminWallet);
+        tx.sign(serverState.adminWallet);
         const sig = await connection.sendRawTransaction(tx.serialize());
         await connection.confirmTransaction(sig, 'confirmed');
-        
+
         state.depositedInLulo += usdcAmount;
         state.depositedAt = Date.now();
         state.lastYieldCalc = Date.now();
@@ -1411,10 +1447,9 @@ app.get('/api/lulo/balance/:boteId', async (req, res) => {
     const { boteId } = req.params;
     const state = getYieldState(boteId);
 
-    if (IS_MAINNET && LULO_API_KEY) {
+    if (IS_MAINNET && LULO_API_KEY && serverState.adminWallet) {
       // ── MAINNET: Consultar cuenta real en Lulo ──
-      const fetch = (await import('node-fetch')).default;
-      const accResp = await fetch(`${LULO_BASE_URL}/v1/account/${adminWallet.publicKey.toString()}`, {
+      const accResp = await fetch(`${LULO_BASE_URL}/v1/account/${serverState.adminWallet.publicKey.toString()}`, {
         headers: {
           'Content-Type': 'application/json',
           'x-api-key': LULO_API_KEY,
@@ -1462,7 +1497,7 @@ app.get('/api/lulo/balance/:boteId', async (req, res) => {
 });
 
 // ── Retirar fondos de Lulo (al liquidar bote) ──
-app.post('/api/lulo/withdraw', async (req, res) => {
+app.post('/api/lulo/withdraw', requireAdmin, async (req, res) => {
   try {
     const { boteId } = req.body;
     if (!boteId) return res.status(400).json({ error: 'boteId requerido' });
@@ -1475,10 +1510,11 @@ app.post('/api/lulo/withdraw', async (req, res) => {
     // Calcular yield final
     calculateSimulatedYield(state);
     const totalToWithdraw = state.depositedInLulo + state.yieldEarned;
+    const yieldAmount = state.yieldEarned;
 
     if (IS_MAINNET && LULO_API_KEY) {
+      if (!serverState.adminWallet) return res.status(503).json({ error: 'Wallet del servidor no configurada' });
       // ── MAINNET: Retiro real de Lulo ──
-      const fetch = (await import('node-fetch')).default;
       const withdrawResp = await fetch(`${LULO_BASE_URL}/v1/generate.transactions.withdraw`, {
         method: 'POST',
         headers: {
@@ -1486,7 +1522,7 @@ app.post('/api/lulo/withdraw', async (req, res) => {
           'x-api-key': LULO_API_KEY,
         },
         body: JSON.stringify({
-          owner: adminWallet.publicKey.toString(),
+          owner: serverState.adminWallet.publicKey.toString(),
           mintAddress: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
           withdrawType: 'protected',
           amount: Math.round(totalToWithdraw * 1_000_000),
@@ -1502,7 +1538,7 @@ app.post('/api/lulo/withdraw', async (req, res) => {
       if (txData.transaction) {
         const txBuf = Buffer.from(txData.transaction, 'base64');
         const tx = Transaction.from(txBuf);
-        tx.sign(adminWallet);
+        tx.sign(serverState.adminWallet);
         const sig = await connection.sendRawTransaction(tx.serialize());
         await connection.confirmTransaction(sig, 'confirmed');
 
@@ -1515,7 +1551,7 @@ app.post('/api/lulo/withdraw', async (req, res) => {
         return res.json({
           success: true,
           withdrawn,
-          yieldEarned: state.yieldEarned,
+          yieldEarned: yieldAmount,
           signature: sig,
           protocol: 'Lulo',
         });
@@ -1524,7 +1560,6 @@ app.post('/api/lulo/withdraw', async (req, res) => {
 
     // ── DEVNET: Simulación de retiro ──
     const withdrawn = totalToWithdraw;
-    const yieldAmount = state.yieldEarned;
 
     state.depositedInLulo = 0;
     state.yieldEarned = 0;
@@ -1548,7 +1583,7 @@ app.post('/api/lulo/withdraw', async (req, res) => {
 });
 
 // ── Cambiar protocolo/estrategia de yield ──
-app.post('/api/lulo/strategy', (req, res) => {
+app.post('/api/lulo/strategy', requireAdmin, (req, res) => {
   const { boteId, protocol } = req.body;
   if (!boteId) return res.status(400).json({ error: 'boteId requerido' });
 
@@ -1600,9 +1635,18 @@ app.get('/api/lulo/info', (req, res) => {
 // ═══════════════════════════════════════════
 //  START SERVER
 // ═══════════════════════════════════════════
+// Respaldo: un error no capturado se registra, pero no tumba el servicio.
+process.on('unhandledRejection', (e) => logTx('err', `Promesa rechazada sin capturar: ${e?.stack || e}`));
+
 const PORT = process.env.PORT || 3456;
-app.listen(PORT, () => {
-  console.log(`\n🚀 SplitYield Backend REAL corriendo en http://localhost:${PORT}`);
-  console.log(`📡 Conectado a Solana Devnet: ${RPC_URLS[0]}`);
-  console.log(`\n🌐 Abre http://localhost:${PORT} en tu navegador\n`);
-});
+api.ready
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`\n🚀 Pernil Backend corriendo en http://localhost:${PORT}`);
+      console.log(`📡 Solana Devnet: ${RPC_URLS[0]} · almacenamiento: ${api.store.backend}`);
+    });
+  })
+  .catch((e) => {
+    console.error('No se pudo iniciar el almacenamiento:', e);
+    process.exit(1);
+  });

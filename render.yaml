@@ -1,20 +1,85 @@
-# Blueprint de Render: solo el backend. El frontend se despliega en Vercel (frontend/vercel.json).
+# Blueprint de Render: Pernil completo (API + web + Postgres).
+# Aplicar: Render → New → Blueprint → este repo. Los valores con sync: false se piden al crear.
+#
+# Los nombres son nuevos a propósito: un Blueprint no puede adoptar servicios creados a mano.
+# Si Render dice que un subdominio está ocupado, ajusta las URLs marcadas con «URL» abajo.
+
 services:
+  # ── API (Node + Express) ─────────────────────────────────────────────
   - type: web
-    name: splityield-backend
+    name: pernil-api
     runtime: node
-    plan: free
+    plan: starter # mismo plan que el servicio actual: no se duerme (free tarda ~1 min en despertar)
+    region: oregon
     rootDir: backend/solana-vault
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /healthz
+    autoDeploy: true
     envVars:
       - key: NODE_VERSION
         value: "22"
-      # Los valores con sync: false se cargan a mano en el panel; nunca van al repo.
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pernil-db
+          property: connectionString
+      # Firma las sesiones. Rotarlo solo obliga a volver a iniciar sesión.
+      - key: JWT_SECRET
+        generateValue: true
+      # Clave para las rutas administrativas (/api/setup, /api/vault/*, /api/mint-test-usdc).
+      - key: ADMIN_API_KEY
+        generateValue: true
+      # URL del frontend (CORS). Agrega otros orígenes separados por coma si hace falta.
+      - key: ALLOWED_ORIGINS
+        value: https://pernil-web.onrender.com # URL
+      # Wallet del servidor (array JSON de 64 números) y mint de USDC de prueba.
+      # Reusa los del servicio actual: cambiar la wallet deja indescifrables las bóvedas guardadas.
       - key: ADMIN_WALLET_SECRET
         sync: false
       - key: USDC_MINT
         sync: false
-      - key: SOLANA_RPC_URL
+      # Opcionales: habilitan "Continuar con Google" y "Continuar con correo".
+      - key: GOOGLE_CLIENT_ID
         sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM # p. ej. Pernil <hola@tudominio.com>
+        sync: false
+
+  # ── Web (Flutter compilado a estático, servido por CDN) ──────────────
+  - type: web
+    name: pernil-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: bash build-web.sh install && bash build-web.sh build
+    staticPublishPath: build/web
+    autoDeploy: true
+    envVars:
+      # Se incrusta al compilar: si cambia, hay que redesplegar la web.
+      - key: API_BASE_URL
+        value: https://pernil-api.onrender.com # URL
+    routes:
+      # SPA: los enlaces /b/CÓDIGO y cualquier ruta sirven la app (los archivos reales tienen prioridad).
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      # La app nunca se cachea vieja; los assets con hash sí pueden cachearse.
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
+      - path: /flutter_service_worker.js
+        name: Cache-Control
+        value: no-cache
+
+databases:
+  # free sirve para demo, pero Render lo elimina pasado un periodo: para datos que deben
+  # durar usa un plan pagado (p. ej. basic-256mb).
+  - name: pernil-db
+    plan: free
+    region: oregon
+    databaseName: pernil
+    user: pernil

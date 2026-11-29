@@ -43,29 +43,20 @@ external JSString _jsGetCluster();
 @JS('solanaGetTransaction')
 external JSPromise<JSString> _jsGetTransaction(JSString signature);
 
-@JS('solanaSendSOL')
-external JSPromise<JSString> _jsSendSOL(JSString toAddress, JSNumber solAmount, JSString groupName);
+@JS('solanaSignAndSendSerialized')
+external JSPromise<JSString> _jsSignAndSendSerialized(JSString txBase64);
 
-@JS('solanaRequestRefund')
-external JSPromise<JSString> _jsRequestRefund(JSString toAddress, JSNumber solAmount, JSString reason);
+@JS('googleAccessToken')
+external JSPromise<JSString> _jsGoogleAccessToken(JSString clientId);
 
-@JS('solanaRequestRefundUSDC')
-external JSPromise<JSString> _jsRequestRefundUSDC(JSString toAddress, JSNumber usdcAmount, JSString reason);
-
-@JS('solanaSettleVault')
-external JSPromise<JSString> _jsSettleVault(JSString toAddress, JSNumber solAmount, JSString groupName);
-
-@JS('solanaSettleVaultUSDC')
-external JSPromise<JSString> _jsSettleVaultUSDC(JSString toAddress, JSNumber usdcAmount, JSString groupName);
-
-@JS('solanaGetVaultInfo')
-external JSPromise<JSString> _jsGetVaultInfo();
-
-@JS('solanaSendUSDC')
-external JSPromise<JSString> _jsSendUSDC(JSString toAddress, JSNumber usdcAmount, JSString groupName);
+@JS('googlePreload')
+external void _jsGooglePreload();
 
 @JS('solanaOpenUrl')
 external void _jsOpenUrl(JSString url);
+
+@JS('solanaOpenDeepLink')
+external void _jsOpenDeepLink(JSString url);
 
 @JS('onSolanaAccountChanged')
 external set _onAccountChanged(JSFunction? fn);
@@ -75,8 +66,6 @@ external set _onDisconnect(JSFunction? fn);
 
 class SolanaWeb {
   SolanaWeb._();
-
-  static const String vaultAddress = 'EPC7ubtrFKsYAKrtcooeq73gN9U3tJgDMskfvHkZmBqP';
 
   /// Hace que el bridge JS use el mismo backend que el cliente Dart.
   static void setBackendBase(String url) {
@@ -149,13 +138,13 @@ class SolanaWeb {
     }
   }
 
-  static Future<String?> signMessage(String message) async {
+  /// Firma un mensaje de texto con la wallet. Devuelve {signature} (base64) o {error}.
+  static Future<Map<String, dynamic>> signMessage(String message) async {
     try {
       final r = await _jsSignMessage(message.toJS).toDart;
-      final map = _parse(r.toDart);
-      return map['signature'] as String?;
-    } catch (_) {
-      return null;
+      return _parse(r.toDart);
+    } catch (e) {
+      return {'error': e.toString()};
     }
   }
 
@@ -176,72 +165,41 @@ class SolanaWeb {
     }
   }
 
-  static Future<Map<String, dynamic>> sendSOL(String toAddress, double solAmount, {String groupName = ''}) async {
+  /// Firma con la wallet conectada una transacción armada por el servidor y la envía.
+  static Future<Map<String, dynamic>> signAndSendSerialized(String txBase64) async {
     try {
-      final r = await _jsSendSOL(toAddress.toJS, solAmount.toJS, groupName.toJS).toDart;
+      final r = await _jsSignAndSendSerialized(txBase64.toJS).toDart;
       return _parse(r.toDart);
     } catch (e) {
       return {'success': false, 'error': e.toString()};
     }
   }
 
-  static Future<Map<String, dynamic>> requestRefund(String toAddress, double solAmount, {String reason = 'cancelación'}) async {
+  static void googlePreload() {
     try {
-      final r = await _jsRequestRefund(toAddress.toJS, solAmount.toJS, reason.toJS).toDart;
-      return _parse(r.toDart);
-    } catch (e) {
-      return {'success': false, 'error': e.toString()};
-    }
+      _jsGooglePreload();
+    } catch (_) {}
   }
 
-  static Future<Map<String, dynamic>> settleVault(String toAddress, double solAmount, {String groupName = ''}) async {
+  /// Abre el popup de Google y devuelve {accessToken} o {error, cancelled}.
+  static Future<Map<String, dynamic>> googleAccessToken(String clientId) async {
     try {
-      final r = await _jsSettleVault(toAddress.toJS, solAmount.toJS, groupName.toJS).toDart;
+      final r = await _jsGoogleAccessToken(clientId.toJS).toDart;
       return _parse(r.toDart);
     } catch (e) {
-      return {'success': false, 'error': e.toString()};
-    }
-  }
-
-  static Future<Map<String, dynamic>> sendUSDC(String toAddress, double usdcAmount, {String groupName = ''}) async {
-    try {
-      final r = await _jsSendUSDC(toAddress.toJS, usdcAmount.toJS, groupName.toJS).toDart;
-      return _parse(r.toDart);
-    } catch (e) {
-      return {'success': false, 'error': e.toString()};
-    }
-  }
-
-  static Future<Map<String, dynamic>> requestRefundUSDC(String toAddress, double usdcAmount, {String reason = 'cancelación'}) async {
-    try {
-      final r = await _jsRequestRefundUSDC(toAddress.toJS, usdcAmount.toJS, reason.toJS).toDart;
-      return _parse(r.toDart);
-    } catch (e) {
-      return {'success': false, 'error': e.toString()};
-    }
-  }
-
-  static Future<Map<String, dynamic>> settleVaultUSDC(String toAddress, double usdcAmount, {String groupName = ''}) async {
-    try {
-      final r = await _jsSettleVaultUSDC(toAddress.toJS, usdcAmount.toJS, groupName.toJS).toDart;
-      return _parse(r.toDart);
-    } catch (e) {
-      return {'success': false, 'error': e.toString()};
-    }
-  }
-
-  static Future<Map<String, dynamic>> getVaultInfo() async {
-    try {
-      final r = await _jsGetVaultInfo().toDart;
-      return _parse(r.toDart);
-    } catch (e) {
-      return {'exists': false, 'error': e.toString()};
+      return {'error': e.toString()};
     }
   }
 
   static void openUrl(String url) {
     try {
       _jsOpenUrl(url.toJS);
+    } catch (_) {}
+  }
+
+  static void openDeepLink(String url) {
+    try {
+      _jsOpenDeepLink(url.toJS);
     } catch (_) {}
   }
 

@@ -1,4 +1,4 @@
-# SplitYield + Solana Devnet — Guía rápida para probar
+# Pernil + Solana Devnet — Guía rápida para probar
 
 ## Requisitos previos
 - **Node.js** (v18+)

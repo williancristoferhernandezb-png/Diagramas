@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:splityield/home.dart';
-import 'package:splityield/main.dart';
-import 'package:splityield/store.dart';
+import 'package:pernil/home.dart';
+import 'package:pernil/main.dart';
+import 'package:pernil/store.dart';
 
 void main() {
   test('reparto: multas y rendimiento van a los asistentes', () {
@@ -62,17 +62,19 @@ void main() {
     s.dispose();
   });
 
-  testWidgets('login con Google y llegar al home en móvil', (t) async {
+  testWidgets('sin servidor, Google no inicia una sesión falsa; la demo sí entra al home', (t) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final store = AppStore();
-    await t.pumpWidget(SplitYieldApp(store: store));
-    await t.tap(find.text('Google'));
-    await t.pump(const Duration(seconds: 3));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Empezar'));
+    await t.pumpWidget(PernilApp(store: store));
+    await t.tap(find.text('Continuar con Google'));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(store.loggedIn, isFalse);
+    expect(find.text('Conectar wallet'), findsOneWidget);
+    await t.tap(find.text('Probar demo'));
     await t.pump(const Duration(milliseconds: 500));
+    expect(store.live, isFalse);
     expect(find.text('Tus botes'), findsOneWidget);
     expect(find.text('Viaje a Tulum'), findsOneWidget);
     expect(t.takeException(), isNull);
@@ -85,7 +87,7 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final store = AppStore();
-    await t.pumpWidget(SplitYieldApp(store: store));
+    await t.pumpWidget(PernilApp(store: store));
     await t.tap(find.text('Probar demo'));
     await t.pumpAndSettle();
     expect(find.text('PATRIMONIO TOTAL'), findsOneWidget);
@@ -107,7 +109,7 @@ void main() {
     await t.pumpWidget(
       MediaQuery(
         data: const MediaQueryData(textScaler: TextScaler.linear(1.2)),
-        child: SplitYieldApp(store: store),
+        child: PernilApp(store: store),
       ),
     );
     await t.pumpAndSettle();
@@ -117,6 +119,27 @@ void main() {
       await t.tap(find.text(tab));
       await t.pumpAndSettle();
     }
+    expect(t.takeException(), isNull);
+    store.dispose();
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('pantalla de correo: alterna entre iniciar sesión y crear cuenta con validación', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final store = AppStore();
+    await t.pumpWidget(PernilApp(store: store));
+    await t.tap(find.text('Continuar con correo'));
+    await t.pumpAndSettle();
+    expect(find.text('Bienvenido de vuelta'), findsOneWidget);
+    await t.tap(find.text('Crear cuenta'));
+    await t.pumpAndSettle();
+    expect(find.text('Crea tu cuenta'), findsOneWidget);
+    // Enviar vacío muestra validación de nombre
+    await t.tap(find.widgetWithText(FilledButton, 'Crear cuenta'));
+    await t.pump();
+    expect(find.text('Escribe tu nombre'), findsOneWidget);
     expect(t.takeException(), isNull);
     store.dispose();
     await t.pumpWidget(const SizedBox());

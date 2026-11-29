@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -28,10 +30,22 @@ class _HomeShellState extends State<HomeShell> {
       _deepLinkHandled = true;
       final code = s.pendingInviteCode!;
       s.pendingInviteCode = null;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        if (s.live) {
+          try {
+            final g = await s.joinLive(code);
+            if (!mounted) return;
+            Navigator.push(this.context, MaterialPageRoute(builder: (_) => GroupScreen(g)));
+          } catch (e) {
+            if (!mounted) return;
+            snack(this.context, e.toString());
+          }
+          return;
+        }
         final g = s.joinByCode(code);
-        if (g != null) {
-          Navigator.push(context, MaterialPageRoute(builder: (_) => GroupScreen(g)));
+        if (g != null && mounted) {
+          Navigator.push(this.context, MaterialPageRoute(builder: (_) => GroupScreen(g)));
         }
       });
     }
@@ -121,7 +135,9 @@ class _HomeShellState extends State<HomeShell> {
                                       style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                                     ),
                                     Text(
-                                      s.walletConnected ? '${s.solBalance.toStringAsFixed(4)} SOL' : '${usd(s.balance)} disp.',
+                                      s.live
+                                          ? '${usd(s.usdcBalance)} · ${s.solBalance.toStringAsFixed(3)} SOL'
+                                          : '${usd(s.balance)} disp.',
                                       style: tabularStyle.copyWith(color: yieldMint, fontSize: 11.5),
                                     ),
                                   ],
@@ -143,7 +159,7 @@ class _HomeShellState extends State<HomeShell> {
 
     return Scaffold(
       body: body,
-      floatingActionButton: _tab == 0
+      floatingActionButton: _tab == 0 && s.groups.isNotEmpty
           ? FloatingActionButton.extended(onPressed: _openCreate, icon: const Icon(Icons.add_rounded), label: const Text('Nuevo bote'))
           : null,
       bottomNavigationBar: Container(
@@ -352,11 +368,14 @@ class GroupsTab extends StatelessWidget {
   }
 
   Widget _portfolioHero(BuildContext context, AppStore s) {
-    final real = s.walletConnected;
-    final displayBalance = real ? s.solBalance : s.balance;
-    final displayLocked = real ? 0.0 : s.lockedInGroups;
-    final displayYield = real ? 0.0 : s.totalYield;
-    final groupCount = real ? 0 : s.activeGroupsCount;
+    final live = s.live;
+    final availableUsd = live ? s.usdcBalance : s.balance;
+    final displayLocked = s.lockedInGroups;
+    final displayYield = s.totalYield;
+    final groupCount = s.activeGroupsCount;
+    final totalUsd = availableUsd + displayLocked + displayYield;
+    final needsGas = s.walletConnected && s.solBalance < 0.002;
+    final needsUsdc = live && s.usdcBalance == 0;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
@@ -371,45 +390,43 @@ class GroupsTab extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text(real ? 'BALANCE EN DEVNET' : 'PATRIMONIO TOTAL', style: overlineStyle)),
-              if (real)
-                Pill(s.walletProvider ?? 'Wallet', accentPrimary, icon: Icons.account_balance_wallet_rounded)
+              Expanded(child: Text(live ? 'BALANCE EN DEVNET' : 'PATRIMONIO TOTAL', style: overlineStyle)),
+              if (live)
+                Pill(
+                  s.walletProvider ?? (s.custodial ? 'Pernil' : 'Wallet'),
+                  accentPrimary,
+                  icon: Icons.account_balance_wallet_rounded,
+                )
               else
                 const NetworkPill(label: 'USDC'),
             ],
           ),
           const SizedBox(height: 12),
           _HeroAmount(
-            value: real ? s.solBalance.toStringAsFixed(4) : usd(s.totalPortfolio).substring(1),
-            prefix: real ? '' : '\$',
-            unit: real ? 'SOL' : 'USDC',
+            value: usd(totalUsd).substring(1),
+            prefix: '\$',
+            unit: 'USDC',
           ),
           const SizedBox(height: 10),
-          if (!real)
-            Row(
-              children: [
-                const Icon(Icons.arrow_upward_rounded, size: 14, color: yieldMint),
-                const SizedBox(width: 3),
-                Text(
-                  '+${usd(displayYield, 4)}',
-                  style: tabularStyle.copyWith(color: yieldMint, fontSize: 13.5, fontWeight: FontWeight.w600),
+          Row(
+            children: [
+              const Icon(Icons.arrow_upward_rounded, size: 14, color: yieldMint),
+              const SizedBox(width: 3),
+              Text(
+                '+${usd(displayYield, 4)}',
+                style: tabularStyle.copyWith(color: yieldMint, fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(width: 6),
+              const Flexible(
+                child: Text(
+                  'rendimiento acumulado',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: textSecondary, fontSize: 13.5),
                 ),
-                const SizedBox(width: 6),
-                const Flexible(
-                  child: Text(
-                    'rendimiento acumulado',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: textSecondary, fontSize: 13.5),
-                  ),
-                ),
-              ],
-            )
-          else
-            Text(
-              s.wallet.length > 10 ? '${s.wallet.substring(0, 4)}…${s.wallet.substring(s.wallet.length - 4)}' : s.wallet,
-              style: monoStyle.copyWith(color: textSecondary, fontSize: 13),
-            ),
+              ),
+            ],
+          ),
           const SizedBox(height: 18),
           Container(height: 1, color: borderSubtle),
           const SizedBox(height: 14),
@@ -418,22 +435,22 @@ class GroupsTab extends StatelessWidget {
               children: [
                 Expanded(
                   child: _HeroStat(
-                    label: real ? 'SOL disponible' : 'Disponible',
-                    value: real ? '${displayBalance.toStringAsFixed(4)} SOL' : usd(displayBalance),
+                    label: live ? 'Disponible · ${s.solBalance.toStringAsFixed(3)} SOL' : 'Disponible',
+                    value: usd(availableUsd),
                   ),
                 ),
                 Container(width: 1, color: borderSubtle, margin: const EdgeInsets.symmetric(horizontal: 14)),
                 Expanded(
                   child: _HeroStat(
-                    label: real ? 'USDC disponible' : 'En botes · $groupCount',
-                    value: real ? '${s.usdcBalance.toStringAsFixed(2)} USDC' : usd(displayLocked),
-                    valueColor: real ? textPrimary : yieldMint,
+                    label: 'En botes · $groupCount',
+                    value: usd(displayLocked),
+                    valueColor: yieldMint,
                   ),
                 ),
               ],
             ),
           ),
-          if (real && s.solBalance == 0) ...[
+          if (needsGas || needsUsdc) ...[
             const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.all(12),
@@ -442,16 +459,23 @@ class GroupsTab extends StatelessWidget {
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: statusWarn.withValues(alpha: 0.22)),
               ),
-              child: const Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Icon(Icons.info_outline_rounded, color: statusWarn, size: 18),
-                  SizedBox(width: 10),
+                  const Icon(Icons.info_outline_rounded, color: statusWarn, size: 18),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Tu wallet no tiene SOL. Pide SOL de prueba en el faucet para poder firmar transacciones.',
-                      style: TextStyle(color: textSecondary, fontSize: 12.5, height: 1.4),
+                      needsGas
+                          ? 'Tu wallet necesita un poco de SOL para pagar comisiones en Devnet.'
+                          : 'Pide USDC de prueba en el faucet para aportar a un bote.',
+                      style: const TextStyle(color: textSecondary, fontSize: 12.5, height: 1.4),
                     ),
+                  ),
+                  TextButton(
+                    style: TextButton.styleFrom(minimumSize: const Size(0, 32), padding: const EdgeInsets.symmetric(horizontal: 8)),
+                    onPressed: () => _openFaucetModal(context),
+                    child: const Text('Pedir', style: TextStyle(color: yieldMint, fontWeight: FontWeight.w700)),
                   ),
                 ],
               ),
@@ -465,28 +489,12 @@ class GroupsTab extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 380),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: real
+                children: live
                     ? [
-                        _ActionCircle(
-                          icon: Icons.water_drop_rounded,
-                          label: 'Faucet',
-                          onTap: () {
-                            SolanaWeb.openUrl('https://faucet.solana.com');
-                            snack(context, 'Pega tu dirección en el faucet, pide SOL y vuelve a tocar Actualizar.');
-                          },
-                        ),
+                        _ActionCircle(icon: Icons.water_drop_rounded, label: 'Faucet', primary: true, onTap: () => _openFaucetModal(context)),
+                        _ActionCircle(icon: Icons.qr_code_rounded, label: 'Recibir', onTap: () => _receive(context)),
+                        _ActionCircle(icon: Icons.qr_code_scanner_rounded, label: 'Unirme', onTap: () => _openJoinModal(context)),
                         _ActionCircle(icon: Icons.refresh_rounded, label: 'Actualizar', onTap: () => _refreshBalance(context)),
-                        if (s.solBalance == 0)
-                          _ActionCircle(
-                            icon: Icons.science_rounded,
-                            label: 'Airdrop demo',
-                            onTap: () {
-                              s.simulateAirdrop(2.0);
-                              snack(context, '+2 SOL simulados para pruebas. Para SOL real usa el faucet.');
-                            },
-                          ),
-                        if (s.explorerUrl != null)
-                          _ActionCircle(icon: Icons.open_in_new_rounded, label: 'Explorer', onTap: () => SolanaWeb.openUrl(s.explorerUrl!)),
                       ]
                     : [
                         _ActionCircle(icon: Icons.add_rounded, label: 'Recargar', primary: true, onTap: () => _addFunds(context)),
@@ -501,24 +509,100 @@ class GroupsTab extends StatelessWidget {
     );
   }
 
-  /// Refresca el balance SOL real desde la blockchain.
+  /// Refresca saldos, botes y movimientos desde el servidor.
   Future<void> _refreshBalance(BuildContext context) async {
     final s = Store.of(context);
-    if (!s.walletConnected || s.wallet.isEmpty) return;
-    snack(context, 'Consultando balance en Solana Devnet…');
-    try {
-      final result = await SolanaWeb.getBalance(s.wallet);
-      final sol = (result['sol'] as num?)?.toDouble() ?? 0.0;
-      s.updateBalances(sol: sol);
-      if (context.mounted) {
-        snack(
-          context,
-          sol > 0 ? 'Balance actualizado: ${sol.toStringAsFixed(4)} SOL' : 'Tu balance sigue en 0 SOL. Usa el faucet para obtener SOL de prueba.',
-        );
-      }
-    } catch (e) {
-      if (context.mounted) snack(context, 'No se pudo consultar el balance: $e');
+    if (!s.live) return;
+    snack(context, 'Actualizando saldos y botes…');
+    await s.refreshAll();
+    if (context.mounted && s.backendStatus == BackendStatus.online) {
+      snack(context, 'Actualizado: ${usd(s.usdcBalance)} · ${s.solBalance.toStringAsFixed(4)} SOL');
     }
+  }
+
+  void _openFaucetModal(BuildContext context) {
+    final s = Store.of(context);
+    String? loadingCurrency;
+    String? err;
+    showAdaptiveModal(
+      context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) {
+          Future<void> request(String currency) async {
+            set(() {
+              loadingCurrency = currency;
+              err = null;
+            });
+            final e = await s.requestFaucet(currency);
+            if (!c.mounted) return;
+            if (e == null) {
+              Navigator.pop(c);
+            } else {
+              set(() {
+                loadingCurrency = null;
+                err = e;
+              });
+            }
+          }
+
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const ModalHeader(
+                title: 'Faucet Devnet',
+                subtitle: 'Fondos de prueba reales en Solana Devnet (sin valor comercial)',
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: loadingCurrency != null ? null : () => request('USDC'),
+                  icon: loadingCurrency == 'USDC'
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
+                      : const Icon(Icons.toll_rounded, size: 19),
+                  label: Text(loadingCurrency == 'USDC' ? 'Enviando USDC…' : 'Recibir USDC de prueba'),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: loadingCurrency != null ? null : () => request('SOL'),
+                  icon: loadingCurrency == 'SOL'
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: textPrimary))
+                      : const Icon(Icons.water_drop_outlined, size: 19),
+                  label: Text(loadingCurrency == 'SOL' ? 'Enviando SOL…' : 'Recibir SOL para comisiones'),
+                ),
+              ),
+              if (err != null) ...[
+                const SizedBox(height: 12),
+                Text(err!, style: const TextStyle(color: statusDanger, fontSize: 12.5)),
+              ],
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      '¿Necesitas más SOL? Usa el faucet oficial de Solana.',
+                      style: TextStyle(color: textMuted, fontSize: 12),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: s.wallet));
+                      SolanaWeb.openUrl('https://faucet.solana.com');
+                      snack(context, 'Dirección copiada · pégala en faucet.solana.com');
+                    },
+                    child: const Text('Abrir faucet', style: TextStyle(fontSize: 12.5)),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   void _addFunds(BuildContext context) {
@@ -626,24 +710,114 @@ class GroupsTab extends StatelessWidget {
     var mode = initialQrTab ? 1 : 0;
     String? err;
     Group? preview;
+    Map<String, dynamic>? livePreview;
+    var previewLoading = false;
+    var joining = false;
+    var lastLookup = '';
+
+    String extractCode(String raw) {
+      final t = raw.trim().toUpperCase();
+      if (t.contains('/B/')) return t.split('/B/').last.replaceAll(RegExp(r'[^A-Z0-9]'), '').padRight(6).substring(0, 6).trim();
+      return t;
+    }
 
     showAdaptiveModal(
       context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) {
           void updateCode(String v) {
-            final p = s.previewByCode(v);
+            if (!s.live) {
+              final p = s.previewByCode(v);
+              set(() {
+                err = null;
+                preview = p;
+              });
+              return;
+            }
+            final code = extractCode(v);
+            lastLookup = code;
+            if (!RegExp(r'^[A-Z0-9]{6}$').hasMatch(code)) {
+              set(() {
+                err = null;
+                livePreview = null;
+                previewLoading = false;
+              });
+              return;
+            }
+            final existing = s.groups.where((g) => g.code == code).firstOrNull;
+            if (existing != null) {
+              set(() {
+                err = null;
+                preview = existing;
+                livePreview = null;
+                previewLoading = false;
+              });
+              return;
+            }
             set(() {
               err = null;
-              preview = p;
+              preview = null;
+              livePreview = null;
+              previewLoading = true;
+            });
+            s.previewLive(code).then((info) {
+              if (!c.mounted || lastLookup != code) return;
+              set(() {
+                livePreview = info;
+                previewLoading = false;
+              });
+            }).catchError((e) {
+              if (!c.mounted || lastLookup != code) return;
+              set(() {
+                livePreview = null;
+                previewLoading = false;
+                err = e.toString();
+              });
             });
           }
+
+          Future<void> joinNow() async {
+            if (!s.live) {
+              final g = s.joinByCode(ctl.text);
+              if (g == null) return set(() => err = 'El código debe tener 6 letras o números');
+              Navigator.pop(c);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => GroupScreen(g)));
+              return;
+            }
+            final code = extractCode(ctl.text);
+            if (!RegExp(r'^[A-Z0-9]{6}$').hasMatch(code)) {
+              return set(() => err = 'El código debe tener 6 letras o números');
+            }
+            set(() {
+              joining = true;
+              err = null;
+            });
+            try {
+              final g = await s.joinLive(code);
+              if (!c.mounted) return;
+              Navigator.pop(c);
+              if (context.mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => GroupScreen(g)));
+            } catch (e) {
+              if (!c.mounted) return;
+              set(() {
+                joining = false;
+                err = e.toString();
+              });
+            }
+          }
+
+          final prevKind = preview?.kind ?? (livePreview?['kind'] as String?);
+          final prevName = preview?.name ?? (livePreview?['name'] as String?);
+          final prevQuota = preview?.quota ?? ((livePreview?['quota'] as num?)?.toDouble() ?? 0);
+          final prevPenalty = preview?.penalty ?? ((livePreview?['penalty'] as num?)?.toDouble() ?? 0);
+          final prevProtocol = preview?.protocol ?? (livePreview?['protocol'] as String? ?? 'Lulo');
+          final prevCurrency = preview?.currency ?? (livePreview?['currency'] as String? ?? 'USDC');
 
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const ModalHeader(title: 'Unirme a un bote', subtitle: 'Ingresa el código de 6 caracteres o escanea la invitación'),
+              const ModalHeader(title: 'Unirme a un bote', subtitle: 'Ingresa el código de 6 caracteres o pega el enlace'),
               const SizedBox(height: 14),
               SizedBox(
                 width: double.infinity,
@@ -665,17 +839,40 @@ class GroupsTab extends StatelessWidget {
                     labelText: 'Código de 6 caracteres',
                     hintText: 'Ej. SOFI26',
                     errorText: err,
-                    suffixIcon: TextButton(
-                      onPressed: () {
-                        ctl.text = 'SOFI26';
-                        updateCode('SOFI26');
-                      },
-                      child: const Text('Probar SOFI26', style: TextStyle(color: yieldMint, fontSize: 12)),
-                    ),
+                    suffixIcon: !s.live
+                        ? TextButton(
+                            onPressed: () {
+                              ctl.text = 'SOFI26';
+                              updateCode('SOFI26');
+                            },
+                            child: const Text('Probar SOFI26', style: TextStyle(color: yieldMint, fontSize: 12)),
+                          )
+                        : IconButton(
+                            tooltip: 'Pegar',
+                            icon: const Icon(Icons.content_paste_rounded, size: 18),
+                            onPressed: () async {
+                              final data = await Clipboard.getData('text/plain');
+                              final text = data?.text?.trim() ?? '';
+                              if (text.isNotEmpty) {
+                                ctl.text = text;
+                                updateCode(text);
+                              }
+                            },
+                          ),
                   ),
                   onChanged: updateCode,
                 ),
-                if (preview != null) ...[
+                if (previewLoading) ...[
+                  const SizedBox(height: 14),
+                  const Row(
+                    children: [
+                      SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                      SizedBox(width: 10),
+                      Text('Buscando bote…', style: TextStyle(color: textSecondary, fontSize: 13)),
+                    ],
+                  ),
+                ],
+                if (prevName != null && prevKind != null) ...[
                   const SizedBox(height: 14),
                   Container(
                     padding: const EdgeInsets.all(14),
@@ -684,26 +881,26 @@ class GroupsTab extends StatelessWidget {
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: borderSubtle),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
                       children: [
-                        Row(
-                          children: [
-                            GroupGlyph(preview!.kind, size: 40),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(preview!.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                                  Text(
-                                    'Aporte ${usd(preview!.quota, 0)} USDC · ${(preview!.penalty * 100).round()}% retención · ${preview!.protocol}',
-                                    style: const TextStyle(color: textSecondary, fontSize: 12),
-                                  ),
-                                ],
+                        GroupGlyph(prevKind, size: 40),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(prevName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                              Text(
+                                'Aporte ${usd(prevQuota, 0)} $prevCurrency · ${(prevPenalty * 100).round()}% retención · $prevProtocol',
+                                style: const TextStyle(color: textSecondary, fontSize: 12),
                               ),
-                            ),
-                          ],
+                              if (livePreview != null && (livePreview!['creatorName'] as String?)?.isNotEmpty == true)
+                                Text(
+                                  'Organiza ${livePreview!['creatorName']} · ${livePreview!['memberCount']} integrantes',
+                                  style: const TextStyle(color: textMuted, fontSize: 11.5),
+                                ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -713,19 +910,16 @@ class GroupsTab extends StatelessWidget {
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
-                    onPressed: () {
-                      final g = s.joinByCode(ctl.text);
-                      if (g == null) return set(() => err = 'El código debe tener 6 letras o números');
-                      Navigator.pop(c);
-                      Navigator.push(context, MaterialPageRoute(builder: (_) => GroupScreen(g)));
-                    },
-                    child: Text(
-                      preview == null
-                          ? 'Unirme al bote'
-                          : !preview!.id.startsWith('preview_')
-                          ? 'Abrir ${preview!.name}'
-                          : 'Unirme a ${preview!.name}',
-                    ),
+                    onPressed: joining ? null : joinNow,
+                    child: joining
+                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
+                        : Text(
+                            prevName == null
+                                ? 'Unirme al bote'
+                                : (preview != null && !preview!.id.startsWith('preview_'))
+                                ? 'Abrir $prevName'
+                                : 'Unirme a $prevName',
+                          ),
                   ),
                 ),
               ] else
@@ -742,19 +936,47 @@ class GroupsTab extends StatelessWidget {
                         ),
                         child: const Icon(Icons.qr_code_2_rounded, size: 108, color: textMuted),
                       ),
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: () {
-                            ctl.text = 'SOFI26';
-                            mode = 0;
-                            updateCode('SOFI26');
-                          },
-                          icon: const Icon(Icons.qr_code_rounded, size: 18),
-                          label: const Text('Probar con invitación de ejemplo'),
+                      const SizedBox(height: 12),
+                      if (s.live) ...[
+                        const Text(
+                          'Escanea el QR con la cámara de tu teléfono o pega el enlace de invitación.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: textSecondary, fontSize: 12.5),
                         ),
-                      ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: () async {
+                              final data = await Clipboard.getData('text/plain');
+                              final text = data?.text?.trim() ?? '';
+                              if (text.isEmpty) {
+                                if (context.mounted) snack(context, 'No hay ningún enlace o código en el portapapeles');
+                                return;
+                              }
+                              ctl.text = text;
+                              mode = 0;
+                              updateCode(text);
+                            },
+                            icon: const Icon(Icons.content_paste_rounded, size: 18),
+                            label: const Text('Pegar enlace o código'),
+                          ),
+                        ),
+                      ] else ...[
+                        const SizedBox(height: 4),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: () {
+                              ctl.text = 'SOFI26';
+                              mode = 0;
+                              updateCode('SOFI26');
+                            },
+                            icon: const Icon(Icons.qr_code_rounded, size: 18),
+                            label: const Text('Probar con invitación de ejemplo'),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -832,6 +1054,15 @@ class _RecentActivityPanel extends StatelessWidget {
                               ],
                             ),
                           ),
+                          if (a.explorerUrl != null)
+                            IconButton(
+                              tooltip: 'Ver TX en Solana Explorer',
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                              onPressed: () => SolanaWeb.openUrl(a.explorerUrl!),
+                              icon: const Icon(Icons.open_in_new_rounded, size: 15, color: textMuted),
+                            ),
                         ],
                       ),
                     ),
@@ -889,8 +1120,6 @@ class GroupCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                SyncChip(g),
-                if (g.syncState != SyncState.synced) const SizedBox(width: 8),
                 if (g.settled != null)
                   const Pill('Liquidado', textSecondary)
                 else if (g.checkInOpen && mine == MStatus.paid)
@@ -1011,17 +1240,39 @@ class CreateGroupScreen extends StatefulWidget {
 class _CreateGroupScreenState extends State<CreateGroupScreen> {
   final _name = TextEditingController();
   int _step = 0;
-  String _kind = 'viaje', _protocol = 'Lulo';
+  String _kind = 'viaje', _protocol = 'Lulo', _currency = 'USDC';
   double _quota = 80, _penalty = .5;
   DateTime _date = DateTime.now().add(const Duration(days: 30));
   final Set<int> _invite = {0, 1, 2};
   bool _payNow = true;
+  bool _creating = false;
   String? _nameErr;
 
   @override
   void dispose() {
     _name.dispose();
     super.dispose();
+  }
+
+  Future<void> _submitLive(AppStore s) async {
+    setState(() => _creating = true);
+    try {
+      final g = await s.createGroupLive(
+        name: _name.text.trim(),
+        kind: _kind,
+        quota: _quota,
+        penalty: _penalty,
+        protocol: _protocol,
+        date: _date,
+        currency: _currency,
+      );
+      if (!mounted) return;
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => GroupScreen(g, openInviteOnMount: true)));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _creating = false);
+      snack(context, e.toString());
+    }
   }
 
   @override
@@ -1062,7 +1313,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       children: [
         Row(
           children: [
-            for (final (i, label) in [(0, '1. Plan'), (1, '2. Reglas'), (2, '3. Invitados')])
+            for (final (i, label) in [(0, '1. Plan'), (1, '2. Reglas'), (2, s.live ? '3. Resumen' : '3. Invitados')])
               Expanded(
                 child: Padding(
                   padding: EdgeInsets.only(right: i == 2 ? 0 : 8),
@@ -1089,7 +1340,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
               child: _step == 0
                   ? _step1()
                   : _step == 1
-                  ? _step2(projected)
+                  ? _step2(s, projected)
                   : _step3(n, projected),
             ),
           ),
@@ -1100,32 +1351,40 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
             if (_step > 0) ...[
               OutlinedButton(
                 style: OutlinedButton.styleFrom(minimumSize: const Size(100, 48)),
-                onPressed: () => setState(() => _step--),
+                onPressed: _creating ? null : () => setState(() => _step--),
                 child: const Text('Atrás'),
               ),
               const SizedBox(width: 10),
             ],
             Expanded(
               child: FilledButton(
-                onPressed: () {
-                  if (_step == 0) {
-                    if (_name.text.trim().isEmpty) return setState(() => _nameErr = 'Escribe un nombre para el bote');
-                    return setState(() => _step = 1);
-                  }
-                  if (_step == 1) return setState(() => _step = 2);
-                  final g = s.createGroup(
-                    name: _name.text.trim(),
-                    kind: _kind,
-                    quota: _quota,
-                    penalty: _penalty,
-                    protocol: _protocol,
-                    date: _date,
-                    invite: [for (final i in _invite) AppStore.contacts[i]],
-                    payNow: !s.walletConnected && _payNow && s.balance >= _quota,
-                  );
-                  Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => GroupScreen(g, openInviteOnMount: true)));
-                },
-                child: Text(_step < 2 ? 'Siguiente' : 'Crear bote e invitar'),
+                onPressed: _creating
+                    ? null
+                    : () {
+                        if (_step == 0) {
+                          if (_name.text.trim().isEmpty) return setState(() => _nameErr = 'Escribe un nombre para el bote');
+                          return setState(() => _step = 1);
+                        }
+                        if (_step == 1) return setState(() => _step = 2);
+                        if (s.live) {
+                          _submitLive(s);
+                          return;
+                        }
+                        final g = s.createGroup(
+                          name: _name.text.trim(),
+                          kind: _kind,
+                          quota: _quota,
+                          penalty: _penalty,
+                          protocol: _protocol,
+                          date: _date,
+                          invite: [for (final i in _invite) AppStore.contacts[i]],
+                          payNow: !s.walletConnected && _payNow && s.balance >= _quota,
+                        );
+                        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => GroupScreen(g, openInviteOnMount: true)));
+                      },
+                child: _creating
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
+                    : Text(_step < 2 ? 'Siguiente' : 'Crear bote e invitar'),
               ),
             ),
           ],
@@ -1197,11 +1456,11 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     ],
   );
 
-  Widget _step2(double projected) => Column(
+  Widget _step2(AppStore s, double projected) => Column(
     key: const ValueKey(1),
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      _section('Cuota por persona', '${usd(_quota, 0)} USDC'),
+      _section('Cuota por persona', '${usd(_quota, 0)} $_currency'),
       Wrap(
         spacing: 8,
         children: [
@@ -1210,6 +1469,20 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         ],
       ),
       Slider(value: _quota, min: 10, max: 500, divisions: 49, onChanged: (v) => setState(() => _quota = v)),
+      if (s.live) ...[
+        _section('Moneda del depósito en Solana', _currency),
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'USDC', label: Text('USDC (estable)')),
+              ButtonSegment(value: 'SOL', label: Text('SOL nativo')),
+            ],
+            selected: {_currency},
+            onSelectionChanged: (v) => setState(() => _currency = v.first),
+          ),
+        ),
+      ],
       _section('Penalización por cancelar', '${(_penalty * 100).round()}% de la cuota'),
       Slider(value: _penalty, divisions: 10, onChanged: (v) => setState(() => _penalty = v)),
       Container(
@@ -1243,6 +1516,51 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
 
   Widget _step3(int n, double projected) {
     final s = Store.of(context);
+    if (s.live) {
+      return Column(
+        key: const ValueKey(2),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: surface1,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: borderSubtle),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.qr_code_2_rounded, color: yieldMint, size: 28),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Al crear el bote se creará su bóveda en Solana Devnet y obtendrás un código y enlace QR para compartir por WhatsApp.',
+                    style: TextStyle(color: textSecondary, fontSize: 13, height: 1.4),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Resumen del bote', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                  const SizedBox(height: 10),
+                  _sumRow('Cuota por persona', '${usd(_quota, 0)} $_currency'),
+                  _sumRow('Regla anti-cancelación', '${(_penalty * 100).round()}% (${usd(_quota * _penalty)} al grupo)'),
+                  _sumRow('Estrategia', '$_protocol (${_protocol == 'Kamino' ? '7.8' : '6.5'}% anual)', color: yieldMint),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     final hasFunds = !s.walletConnected && s.balance >= _quota;
     return Column(
       key: const ValueKey(2),
@@ -1467,6 +1785,12 @@ class _ActivityTabState extends State<ActivityTab> {
                               ],
                             ),
                           ),
+                          if (a.explorerUrl != null)
+                            IconButton(
+                              tooltip: 'Ver TX en Solana Explorer',
+                              onPressed: () => SolanaWeb.openUrl(a.explorerUrl!),
+                              icon: const Icon(Icons.open_in_new_rounded, color: accentPrimary, size: 17),
+                            ),
                           if (a.groupId.isNotEmpty) const Icon(Icons.chevron_right_rounded, color: textMuted, size: 18),
                         ],
                       ),
@@ -1556,9 +1880,12 @@ class ProfileTab extends StatelessWidget {
                 children: [
                   ListTile(
                     leading: const Icon(Icons.account_balance_wallet_outlined),
-                    title: const Text('Tu cuenta (Solana)'),
-                    subtitle: Text(shortWallet, style: monoStyle.copyWith(color: textSecondary, fontSize: 12.5)),
-                    onTap: s.walletConnected && s.explorerUrl != null ? () => SolanaWeb.openUrl(s.explorerUrl!) : null,
+                    title: Text(s.custodial ? 'Cuenta Pernil (Solana)' : 'Tu cuenta (Solana)'),
+                    subtitle: Text(
+                      s.live ? '$shortWallet · ${usd(s.usdcBalance)} · ${s.solBalance.toStringAsFixed(4)} SOL' : shortWallet,
+                      style: monoStyle.copyWith(color: textSecondary, fontSize: 12.5),
+                    ),
+                    onTap: s.live && s.explorerUrl != null ? () => SolanaWeb.openUrl(s.explorerUrl!) : null,
                     trailing: IconButton(
                       tooltip: 'Copiar dirección',
                       icon: const Icon(Icons.copy_rounded, size: 19),
@@ -1621,8 +1948,12 @@ class ProfileTab extends StatelessWidget {
                       context: context,
                       builder: (c) => AlertDialog(
                         title: const Text('Clave bajo tu control'),
-                        content: const Text(
-                          'En producción puedes exportar tu clave de recuperación protegida en cualquier momento. En esta demo los fondos son simulados.',
+                        content: Text(
+                          s.live
+                              ? (s.custodial
+                                    ? 'Tu cuenta usa una wallet custodiada cifrada en el servidor de Pernil sobre Solana Devnet.'
+                                    : 'Tu wallet externa (${s.walletProvider ?? 'Wallet'}) guarda tus claves; Pernil nunca accede a tu frase semilla.')
+                              : 'En producción puedes exportar tu clave de recuperación protegida en cualquier momento. En esta demo los fondos son simulados.',
                         ),
                         actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Entendido'))],
                       ),
@@ -1642,7 +1973,11 @@ class ProfileTab extends StatelessWidget {
                       context: context,
                       builder: (c) => AlertDialog(
                         title: const Text('¿Cerrar sesión?'),
-                        content: const Text('Esta maqueta guarda tus datos solo en memoria. Si sales, se reiniciarán los botes de prueba.'),
+                        content: Text(
+                          s.live
+                              ? 'Tus botes y fondos en Solana Devnet quedan guardados en tu cuenta para cuando vuelvas.'
+                              : 'Esta maqueta guarda tus datos solo en memoria. Si sales, se reiniciarán los botes de prueba.',
+                        ),
                         actions: [
                           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
                           FilledButton(
@@ -1700,6 +2035,8 @@ class ProfileTab extends StatelessWidget {
 
   void _editProfile(BuildContext context, AppStore s) {
     final ctl = TextEditingController(text: s.name);
+    var saving = false;
+    String? err;
     showAdaptiveModal(
       context,
       builder: (c) => StatefulBuilder(
@@ -1713,17 +2050,42 @@ class ProfileTab extends StatelessWidget {
             const SizedBox(height: 14),
             TextField(
               controller: ctl,
-              decoration: const InputDecoration(labelText: 'Tu nombre o apodo'),
+              decoration: InputDecoration(labelText: 'Tu nombre o apodo', errorText: err),
+              onChanged: (_) {
+                if (err != null) set(() => err = null);
+              },
             ),
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: () {
-                  s.updateProfile(ctl.text);
-                  Navigator.pop(c);
-                },
-                child: const Text('Guardar cambios'),
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (!s.live) {
+                          s.updateProfile(ctl.text);
+                          Navigator.pop(c);
+                          return;
+                        }
+                        set(() {
+                          saving = true;
+                          err = null;
+                        });
+                        final e = await s.saveName(ctl.text);
+                        if (!c.mounted) return;
+                        if (e != null) {
+                          set(() {
+                            saving = false;
+                            err = e;
+                          });
+                        } else {
+                          Navigator.pop(c);
+                          if (context.mounted) snack(context, 'Perfil actualizado');
+                        }
+                      },
+                child: saving
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
+                    : const Text('Guardar cambios'),
               ),
             ),
           ],

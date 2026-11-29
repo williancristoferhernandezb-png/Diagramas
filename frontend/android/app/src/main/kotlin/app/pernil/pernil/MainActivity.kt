@@ -1,4 +1,4 @@
-package app.splityield.splityield
+package app.pernil.pernil
 
 import io.flutter.embedding.android.FlutterActivity
 
