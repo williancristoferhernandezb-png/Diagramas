@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'auth.dart';
 import 'backend_ui.dart';
 import 'home.dart';
+import 'l10n.dart';
 import 'store.dart';
 import 'theme.dart';
 
@@ -54,13 +55,16 @@ class _PernilAppState extends State<PernilApp> {
   Widget build(BuildContext context) {
     return Store(
       store: widget.store,
-      child: MaterialApp(
-        title: 'Pernil — Botes grupales que rinden',
-        debugShowCheckedModeBanner: false,
-        scaffoldMessengerKey: _messenger,
-        scrollBehavior: const AppScrollBehavior(),
-        theme: buildAppTheme(),
-        home: const Gate(),
+      child: AnimatedBuilder(
+        animation: widget.store,
+        builder: (_, _) => MaterialApp(
+          title: L10n.t('Pernil — Botes grupales que rinden', 'Pernil — Shared pots that earn'),
+          debugShowCheckedModeBanner: false,
+          scaffoldMessengerKey: _messenger,
+          scrollBehavior: const AppScrollBehavior(),
+          theme: buildAppTheme(),
+          home: const Gate(),
+        ),
       ),
     );
   }

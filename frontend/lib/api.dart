@@ -7,6 +7,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'l10n.dart';
+
 enum ApiErrorKind { offline, timeout, unauthorized, notFound, server, invalid }
 
 class ApiException implements Exception {
@@ -78,10 +80,10 @@ class ApiClient {
     try {
       res = await call().timeout(limit);
     } on TimeoutException {
-      throw const ApiException(ApiErrorKind.timeout, 'El servidor tardó demasiado en responder.');
+      throw ApiException(ApiErrorKind.timeout, L10n.t('El servidor tardó demasiado en responder.', 'The server took too long to respond.'));
     } on http.ClientException {
       // Cubre conexión rechazada, DNS, CORS en web y caídas de red.
-      throw const ApiException(ApiErrorKind.offline, 'Sin conexión con el servidor de Pernil.');
+      throw ApiException(ApiErrorKind.offline, L10n.t('Sin conexión con el servidor de Pernil.', 'Unable to reach the Pernil server.'));
     }
 
     Map<String, dynamic> body = const {};
@@ -90,26 +92,42 @@ class ApiClient {
         final decoded = jsonDecode(utf8.decode(res.bodyBytes));
         if (decoded is Map<String, dynamic>) body = decoded;
       } catch (_) {
-        throw ApiException(ApiErrorKind.invalid, 'Respuesta inválida del servidor (${res.statusCode}).', statusCode: res.statusCode);
+        throw ApiException(
+          ApiErrorKind.invalid,
+          L10n.t('Respuesta inválida del servidor (${res.statusCode}).', 'Invalid server response (${res.statusCode}).'),
+          statusCode: res.statusCode,
+        );
       }
     }
 
     if (res.statusCode == 401) {
-      throw ApiException(ApiErrorKind.unauthorized, _messageOf(body, 'Tu sesión expiró. Vuelve a iniciar sesión.'), statusCode: 401);
+      throw ApiException(
+        ApiErrorKind.unauthorized,
+        _messageOf(body, L10n.t('Tu sesión expiró. Vuelve a iniciar sesión.', 'Your session expired. Please sign in again.')),
+        statusCode: 401,
+      );
     }
     if (res.statusCode == 404) {
-      throw ApiException(ApiErrorKind.notFound, _messageOf(body, 'No encontrado en el servidor.'), statusCode: 404);
+      throw ApiException(
+        ApiErrorKind.notFound,
+        _messageOf(body, L10n.t('No encontrado en el servidor.', 'Not found on server.')),
+        statusCode: 404,
+      );
     }
     if (res.statusCode >= 400) {
-      throw ApiException(ApiErrorKind.server, _messageOf(body, 'Error del servidor (${res.statusCode}).'), statusCode: res.statusCode);
+      throw ApiException(
+        ApiErrorKind.server,
+        _messageOf(body, L10n.t('Error del servidor (${res.statusCode}).', 'Server error (${res.statusCode}).')),
+        statusCode: res.statusCode,
+      );
     }
     return body;
   }
 
   String _messageOf(Map<String, dynamic> body, String fallback) {
     final err = body['error'];
-    if (err is String && err.isNotEmpty) return err;
-    if (err is Map && err['message'] is String) return err['message'] as String;
+    if (err is String && err.isNotEmpty) return L10n.serverMsg(err);
+    if (err is Map && err['message'] is String) return L10n.serverMsg(err['message'] as String);
     return fallback;
   }
 
