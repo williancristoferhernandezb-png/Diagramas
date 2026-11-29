@@ -17,6 +17,8 @@ class _OnboardingState extends State<Onboarding> {
   final _pc = PageController();
   int _page = 0;
   Timer? _auto;
+  String? _busyAuth; // 'wallet' | 'google'
+  bool _preloadedGoogle = false;
 
   static const _slides = [
     (
@@ -40,6 +42,16 @@ class _OnboardingState extends State<Onboarding> {
   void initState() {
     super.initState();
     _restartAuto();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final s = Store.of(context);
+    if (!_preloadedGoogle && s.googleClientId != null) {
+      _preloadedGoogle = true;
+      SolanaWeb.googlePreload();
+    }
   }
 
   @override
@@ -239,63 +251,125 @@ class _OnboardingState extends State<Onboarding> {
     ),
   );
 
-  Widget _authButtons(AppStore s) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      // CTA principal: wallet Solana (Phantom, Solflare, Backpack).
-      SizedBox(
-        width: double.infinity,
-        child: FilledButton.icon(
-          icon: const Icon(Icons.account_balance_wallet_rounded, size: 19),
-          label: const Text('Conectar wallet'),
-          onPressed: () => _connectWallet(s),
-        ),
-      ),
-      const SizedBox(height: 10),
-      SizedBox(
-        width: double.infinity,
-        child: OutlinedButton.icon(
-          icon: const Icon(Icons.mail_outline_rounded, size: 19),
-          label: const Text('Continuar con correo'),
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EmailLogin())),
-        ),
-      ),
-      const SizedBox(height: 10),
-      Row(
-        children: [
-          Expanded(child: _socialBtn('Google', const GoogleGMark(size: 17), () => s.login('Google'))),
-          const SizedBox(width: 10),
-          Expanded(child: _socialBtn('Apple', const Icon(Icons.apple, size: 20, color: textPrimary), () => s.login('Apple'))),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _socialBtn('Passkey', const Icon(Icons.fingerprint_rounded, size: 19, color: textPrimary), () async {
-              if (await biometric(context, 'Activa tu passkey en SplitYield')) s.login('Passkey');
-            }),
+  Widget _authButtons(AppStore s) {
+    final busy = _busyAuth != null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (s.pendingInviteCode != null) ...[_InviteBanner(code: s.pendingInviteCode!), const SizedBox(height: 14)],
+        // CTA principal: wallet Solana (Phantom, Solflare, Backpack).
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            icon: _busyAuth == 'wallet'
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
+                : const Icon(Icons.account_balance_wallet_rounded, size: 19),
+            label: Text(_busyAuth == 'wallet' ? 'Conectando wallet…' : 'Conectar wallet'),
+            onPressed: busy ? null : () => _connectWallet(s),
           ),
-        ],
-      ),
-      const SizedBox(height: 18),
-      const Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          SolanaMark(size: 11, mono: true),
-          SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              'Sin frases semilla  ·  Gas \$0  ·  Sobre Solana',
-              style: TextStyle(color: textMuted, fontSize: 12, letterSpacing: -0.05),
-              textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.mail_outline_rounded, size: 19),
+            label: const Text('Continuar con correo'),
+            onPressed: busy ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EmailLogin())),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
+            onPressed: busy ? null : () => _connectGoogle(s),
+            icon: _busyAuth == 'google'
+                ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: textPrimary))
+                : const GoogleGMark(size: 17),
+            label: Text(_busyAuth == 'google' ? 'Conectando con Google…' : 'Google'),
+          ),
+        ),
+        if (s.backendStatus == BackendStatus.offline) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: statusWarn.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: statusWarn.withValues(alpha: 0.22)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.cloud_off_rounded, size: 15, color: statusWarn),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Servidor desconectado · Puedes usar «Probar demo» en modo local',
+                    style: TextStyle(fontSize: 12, color: textSecondary),
+                  ),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(minimumSize: const Size(0, 28), padding: const EdgeInsets.symmetric(horizontal: 8)),
+                  onPressed: () => s.checkBackend(),
+                  child: const Text('Reintentar', style: TextStyle(fontSize: 12)),
+                ),
+              ],
             ),
           ),
         ],
-      ),
-    ],
-  );
+        const SizedBox(height: 18),
+        const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SolanaMark(size: 11, mono: true),
+            SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                'Sin frases semilla  ·  Gas \$0  ·  Sobre Solana',
+                style: TextStyle(color: textMuted, fontSize: 12, letterSpacing: -0.05),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _connectGoogle(AppStore s) async {
+    // Si el servidor está en línea pero aún no se descargó authConfig, intentamos cargarlo.
+    if (s.backendStatus == BackendStatus.online && s.authConfig == null) {
+      setState(() => _busyAuth = 'google');
+      await s.loadAuthConfig();
+      if (!mounted) return;
+      setState(() => _busyAuth = null);
+    }
+
+    if (s.googleClientId != null) {
+      setState(() => _busyAuth = 'google');
+      final err = await s.signInWithGoogle();
+      if (!mounted) return;
+      setState(() => _busyAuth = null);
+      if (err != null) snack(context, err);
+      return;
+    }
+
+    if (s.backendStatus == BackendStatus.online) {
+      snack(context, 'El inicio con Google no está configurado en el servidor. Usa tu wallet o tu correo.');
+      return;
+    }
+    // Sin servidor no hay sesión real: nunca se entra a una cuenta local haciéndose pasar por Google.
+    snack(context, _wakingMessage);
+    s.checkBackend();
+  }
 
   Future<void> _connectWallet(AppStore s) async {
-    final detection = SolanaWeb.detect();
-    if (detection['found'] != true) {
-      if (!mounted) return;
+    setState(() => _busyAuth = 'wallet');
+    final err = await s.signInWithWallet();
+    if (!mounted) return;
+    setState(() => _busyAuth = null);
+
+    if (err == 'NO_WALLET') {
       showAdaptiveModal(
         context,
         builder: (ctx) => Column(
@@ -344,37 +418,13 @@ class _OnboardingState extends State<Onboarding> {
       return;
     }
 
-    final result = await SolanaWeb.connect();
-    if (!mounted) return;
-
-    if (result['connected'] == true && result['publicKey'] != null) {
-      final pubkey = result['publicKey'] as String;
-      final providerName = detection['name'] as String? ?? 'Wallet';
-      s.loginWithWallet(pubkey, providerName);
-      SolanaWeb.getBalance(pubkey).then((bal) {
-        if (bal['sol'] != null) {
-          s.updateBalances(sol: (bal['sol'] as num).toDouble());
-        }
-      });
-      snack(context, '$providerName conectada · ${pubkey.substring(0, 4)}…${pubkey.substring(pubkey.length - 4)}');
+    if (err == null) {
+      final short = s.wallet.length >= 8 ? '${s.wallet.substring(0, 4)}…${s.wallet.substring(s.wallet.length - 4)}' : s.wallet;
+      snack(context, '${s.walletProvider ?? 'Wallet'} conectada · $short');
     } else {
-      snack(context, 'No se pudo conectar: ${result['error'] ?? 'error desconocido'}');
+      snack(context, err);
     }
   }
-
-  Widget _socialBtn(String label, Widget icon, VoidCallback onTap) => OutlinedButton(
-    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50), padding: const EdgeInsets.symmetric(horizontal: 8)),
-    onPressed: onTap,
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        icon,
-        const SizedBox(width: 7),
-        Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
-      ],
-    ),
-  );
 }
 
 /// Botón compacto de vidrio para la barra superior.
@@ -621,6 +671,7 @@ class _EmailLoginState extends State<EmailLogin> {
   final _mail = TextEditingController(), _otp = TextEditingController();
   bool _sent = false, _busy = false;
   String? _err;
+  String? _devCode;
   int _resendSec = 0;
   Timer? _resendTimer;
 
@@ -646,29 +697,84 @@ class _EmailLoginState extends State<EmailLogin> {
     });
   }
 
-  Future<void> _next() async {
-    if (!_sent) {
-      if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_mail.text.trim())) {
-        return setState(() => _err = 'Ingresa un correo válido');
-      }
+  Future<void> _sendCode(AppStore s) async {
+    final mail = _mail.text.trim();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(mail)) {
+      return setState(() => _err = 'Ingresa un correo válido');
+    }
+    if (s.backendStatus == BackendStatus.online && s.authConfig == null) {
       setState(() => _busy = true);
-      await Future.delayed(const Duration(milliseconds: 500));
+      await s.loadAuthConfig();
       if (!mounted) return;
+    }
+    if (s.backendStatus == BackendStatus.online && !s.emailLoginEnabled) {
+      return setState(() {
+        _busy = false;
+        _err = 'El inicio con correo no está configurado en el servidor. Usa Wallet, Google o «Probar demo».';
+      });
+    }
+
+    if (s.backendStatus != BackendStatus.online) {
+      // Sin servidor no se puede enviar un código real: se avisa y se reintenta la conexión.
+      s.checkBackend();
+      return setState(() {
+        _busy = false;
+        _err = _wakingMessage;
+      });
+    }
+
+    setState(() {
+      _busy = true;
+      _err = null;
+    });
+
+    {
+      final res = await s.startEmailLogin(mail);
+      if (!mounted) return;
+      if (res['error'] != null) {
+        return setState(() {
+          _busy = false;
+          _err = res['error'];
+        });
+      }
       setState(() {
         _busy = false;
         _sent = true;
+        _devCode = res['devCode'];
         _err = null;
       });
       _startCooldown();
+    }
+  }
+
+  Future<void> _next() async {
+    final s = Store.of(context);
+    if (!_sent) {
+      await _sendCode(s);
       return;
     }
     if (_otp.text.length != 6) return setState(() => _err = 'Ingresa los 6 dígitos del código');
+
+    setState(() {
+      _busy = true;
+      _err = null;
+    });
+    final err = await s.verifyEmailLogin(_mail.text.trim(), _otp.text.trim());
+    if (!mounted) return;
+    if (err != null) {
+      setState(() {
+        _busy = false;
+        _err = err;
+      });
+      return;
+    }
     Navigator.pop(context);
-    Store.of(context).login('Correo', mail: _mail.text.trim());
   }
 
   @override
   Widget build(BuildContext context) {
+    final s = Store.of(context);
+    final liveEmail = s.backendStatus == BackendStatus.online && s.emailLoginEnabled;
     return Scaffold(
       appBar: AppBar(title: const Text('Acceso por correo')),
       body: AmbientGlow(
@@ -698,11 +804,14 @@ class _EmailLoginState extends State<EmailLogin> {
                             child: ActionChip(
                               avatar: const Icon(Icons.arrow_back_rounded, size: 15),
                               label: Text(_mail.text.trim()),
-                              onPressed: () => setState(() {
-                                _sent = false;
-                                _otp.clear();
-                                _err = null;
-                              }),
+                              onPressed: _busy
+                                  ? null
+                                  : () => setState(() {
+                                      _sent = false;
+                                      _otp.clear();
+                                      _devCode = null;
+                                      _err = null;
+                                    }),
                             ),
                           ),
                         Text(
@@ -712,12 +821,16 @@ class _EmailLoginState extends State<EmailLogin> {
                         const SizedBox(height: 6),
                         Text(
                           _sent
-                              ? 'Te enviamos un código de 6 dígitos. (Demo: ingresa cualquier número)'
+                              ? (liveEmail
+                                    ? (_devCode != null
+                                          ? 'Modo prueba activo: usa el código $_devCode.'
+                                          : 'Te enviamos un código de 6 dígitos a ${_mail.text.trim()}.')
+                                    : 'Te enviamos un código de 6 dígitos. (Demo: ingresa cualquier número)')
                               : 'Te enviaremos un código único. Sin contraseñas que recordar.',
                           style: const TextStyle(color: textSecondary, fontSize: 13.5),
                         ),
                         const SizedBox(height: 20),
-                        if (!_sent)
+                        if (!_sent) ...[
                           TextField(
                             controller: _mail,
                             autofocus: true,
@@ -731,8 +844,8 @@ class _EmailLoginState extends State<EmailLogin> {
                               if (_err != null) setState(() => _err = null);
                             },
                             onSubmitted: (_) => _next(),
-                          )
-                        else ...[
+                          ),
+                        ] else ...[
                           _OtpBoxes(
                             controller: _otp,
                             onChanged: (v) {
@@ -744,16 +857,29 @@ class _EmailLoginState extends State<EmailLogin> {
                           const SizedBox(height: 10),
                           Row(
                             children: [
-                              TextButton(
-                                onPressed: () {
-                                  _otp.text = '482910';
-                                  _next();
-                                },
-                                child: const Text('Usar código demo', style: TextStyle(color: accentPrimary)),
-                              ),
+                              if (!liveEmail)
+                                TextButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () {
+                                          _otp.text = '482910';
+                                          _next();
+                                        },
+                                  child: const Text('Usar código demo', style: TextStyle(color: accentPrimary)),
+                                )
+                              else if (_devCode != null)
+                                TextButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () {
+                                          _otp.text = _devCode!;
+                                          _next();
+                                        },
+                                  child: Text('Usar $_devCode', style: const TextStyle(color: yieldMint)),
+                                ),
                               const Spacer(),
                               TextButton(
-                                onPressed: _resendSec == 0 ? _startCooldown : null,
+                                onPressed: _resendSec == 0 && !_busy ? () => _sendCode(s) : null,
                                 child: Text(_resendSec == 0 ? 'Reenviar' : 'Reenviar (${_resendSec}s)'),
                               ),
                             ],
@@ -792,72 +918,25 @@ class _OtpBoxes extends StatefulWidget {
 }
 
 class _OtpBoxesState extends State<_OtpBoxes> {
-  final _focus = FocusNode();
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
-
+  // Campo visible y real: funciona con teclado, pegar, lectores de pantalla y el
+  // autocompletado de códigos de iOS/Android (un TextField invisible no recibía foco en la web).
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => _focus.requestFocus(),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          AnimatedBuilder(
-            animation: widget.controller,
-            builder: (_, _) {
-              final text = widget.controller.text;
-              return Row(
-                children: [
-                  for (var i = 0; i < 6; i++)
-                    Expanded(
-                      child: Container(
-                        height: 52,
-                        margin: EdgeInsets.only(right: i == 5 ? 0 : 8),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: surface2,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: i == text.length ? accentPrimary : (i < text.length ? yieldMint.withValues(alpha: 0.6) : borderSubtle),
-                            width: i == text.length ? 1.6 : 1,
-                          ),
-                        ),
-                        child: Text(
-                          i < text.length ? text[i] : '•',
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w700,
-                            color: i < text.length ? textPrimary : textMuted,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-          Positioned.fill(
-            child: Opacity(
-              opacity: 0.001,
-              child: TextField(
-                controller: widget.controller,
-                focusNode: _focus,
-                autofocus: true,
-                expands: true,
-                maxLines: null,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-                onChanged: widget.onChanged,
-              ),
-            ),
-          ),
-        ],
+    return TextField(
+      controller: widget.controller,
+      autofocus: true,
+      keyboardType: TextInputType.number,
+      textAlign: TextAlign.center,
+      autofillHints: const [AutofillHints.oneTimeCode],
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+      onChanged: widget.onChanged,
+      style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: 14, fontFeatures: [FontFeature.tabularFigures()]),
+      decoration: const InputDecoration(
+        hintText: '000000',
+        hintStyle: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: 14, color: textMuted),
+        contentPadding: EdgeInsets.symmetric(vertical: 16),
+        semanticCounterText: '',
+        labelText: null,
       ),
     );
   }
@@ -873,6 +952,8 @@ class WalletSetup extends StatefulWidget {
 
 class _WalletSetupState extends State<WalletSetup> {
   int _step = 0;
+  bool _saving = false;
+  String? _nameErr;
   late final TextEditingController _name;
 
   @override
@@ -895,6 +976,25 @@ class _WalletSetupState extends State<WalletSetup> {
   void dispose() {
     _name.dispose();
     super.dispose();
+  }
+
+  Future<void> _submit(AppStore s) async {
+    if (!s.live) {
+      s.finishProfile(_name.text);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _nameErr = null;
+    });
+    final err = await s.saveName(_name.text);
+    if (!mounted) return;
+    if (err != null) {
+      setState(() {
+        _saving = false;
+        _nameErr = err;
+      });
+    }
   }
 
   Future<void> _run() async {
@@ -1024,12 +1124,14 @@ class _WalletSetupState extends State<WalletSetup> {
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                '${s.wallet.substring(0, 6)}…${s.wallet.substring(s.wallet.length - 6)}',
+                                                s.wallet.length >= 12
+                                                    ? '${s.wallet.substring(0, 6)}…${s.wallet.substring(s.wallet.length - 6)}'
+                                                    : s.wallet,
                                                 style: monoStyle.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
                                               ),
-                                              const Text(
-                                                'Solo tú controlas tus fondos · Red Solana',
-                                                style: TextStyle(color: textSecondary, fontSize: 11.5),
+                                              Text(
+                                                s.custodial ? 'Wallet gestionada por SplitYield · Solana Devnet' : 'Solo tú controlas tus fondos · Solana Devnet',
+                                                style: const TextStyle(color: textSecondary, fontSize: 11.5),
                                               ),
                                             ],
                                           ),
@@ -1046,22 +1148,30 @@ class _WalletSetupState extends State<WalletSetup> {
                                     ),
                                   ),
                                   const SizedBox(height: 18),
-                                  const SizedBox(height: 18),
                                   const Text('¿Cómo te llamas?', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
                                   const SizedBox(height: 10),
                                   TextField(
                                     controller: _name,
                                     textInputAction: TextInputAction.done,
-                                    decoration: const InputDecoration(
+                                    decoration: InputDecoration(
                                       hintText: 'Tu nombre o apodo (ej. Alex)',
-                                      prefixIcon: Icon(Icons.person_outline_rounded),
+                                      errorText: _nameErr,
+                                      prefixIcon: const Icon(Icons.person_outline_rounded),
                                     ),
-                                    onSubmitted: (_) => s.finishProfile(_name.text),
+                                    onChanged: (_) {
+                                      if (_nameErr != null) setState(() => _nameErr = null);
+                                    },
+                                    onSubmitted: (_) => _saving ? null : _submit(s),
                                   ),
                                   const SizedBox(height: 18),
                                   SizedBox(
                                     width: double.infinity,
-                                    child: FilledButton(onPressed: () => s.finishProfile(_name.text), child: const Text('Empezar')),
+                                    child: FilledButton(
+                                      onPressed: _saving ? null : () => _submit(s),
+                                      child: _saving
+                                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
+                                          : const Text('Empezar'),
+                                    ),
                                   ),
                                 ],
                               ),
@@ -1074,6 +1184,101 @@ class _WalletSetupState extends State<WalletSetup> {
           ),
         ),
       ),
+    );
+  }
+}
+
+const _wakingMessage = 'El servidor está despertando (puede tardar hasta un minuto). Intenta de nuevo en unos segundos.';
+
+/// Invitación de un enlace /b/CÓDIGO: muestra a qué bote te invitaron antes de iniciar sesión.
+/// Al entrar, HomeShell te une automáticamente.
+class _InviteBanner extends StatefulWidget {
+  final String code;
+  const _InviteBanner({required this.code});
+  @override
+  State<_InviteBanner> createState() => _InviteBannerState();
+}
+
+class _InviteBannerState extends State<_InviteBanner> {
+  Map<String, dynamic>? _data;
+  String? _error;
+  bool _loading = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loading && _data == null && _error == null) _load();
+  }
+
+  Future<void> _load() async {
+    final s = Store.of(context);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final d = await s.previewLive(widget.code);
+      if (mounted) setState(() => _data = d);
+    } catch (e) {
+      if (mounted) setState(() => _error = e is String ? e : s.errorText(e));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _data;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: solPurple.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: solPurple.withValues(alpha: 0.35)),
+      ),
+      child: _loading
+          ? const Row(
+              children: [
+                SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: textSecondary)),
+                SizedBox(width: 12),
+                Expanded(child: Text('Cargando tu invitación…', style: TextStyle(color: textSecondary, fontSize: 13.5))),
+              ],
+            )
+          : d == null
+          ? Row(
+              children: [
+                const Icon(Icons.link_off_rounded, color: statusWarn, size: 20),
+                const SizedBox(width: 10),
+                Expanded(child: Text(_error ?? 'No pudimos abrir la invitación', style: const TextStyle(color: textSecondary, fontSize: 13))),
+                TextButton(onPressed: _load, child: const Text('Reintentar')),
+              ],
+            )
+          : Row(
+              children: [
+                GroupGlyph((d['kind'] as String?) ?? 'viaje', size: 44),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        (d['creatorName'] as String?)?.isNotEmpty == true ? '${d['creatorName']} te invitó a' : 'Te invitaron a',
+                        style: const TextStyle(color: textSecondary, fontSize: 12.5),
+                      ),
+                      Text(d['name'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+                      const SizedBox(height: 2),
+                      Text(
+                        d['settled'] == true
+                            ? 'Este bote ya se cerró'
+                            : 'Cuota ${usd((d['quota'] as num?) ?? 0, 0)} ${d['currency'] ?? 'USDC'} · ${d['memberCount']} integrantes · inicia sesión para unirte',
+                        style: TextStyle(color: d['settled'] == true ? statusWarn : textSecondary, fontSize: 12.5),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }

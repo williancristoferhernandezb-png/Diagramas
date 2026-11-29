@@ -4,3 +4,5 @@ node_modules/
 .server-state.json
 .env
 *.log
+.splityield-data.json
+.splityield-data.json.tmp

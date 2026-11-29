@@ -62,17 +62,19 @@ void main() {
     s.dispose();
   });
 
-  testWidgets('login con Google y llegar al home en móvil', (t) async {
+  testWidgets('sin servidor, Google no inicia una sesión falsa; la demo sí entra al home', (t) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final store = AppStore();
     await t.pumpWidget(SplitYieldApp(store: store));
     await t.tap(find.text('Google'));
-    await t.pump(const Duration(seconds: 3));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Empezar'));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(store.loggedIn, isFalse);
+    expect(find.text('Conectar wallet'), findsOneWidget);
+    await t.tap(find.text('Probar demo'));
     await t.pump(const Duration(milliseconds: 500));
+    expect(store.live, isFalse);
     expect(find.text('Tus botes'), findsOneWidget);
     expect(find.text('Viaje a Tulum'), findsOneWidget);
     expect(t.takeException(), isNull);

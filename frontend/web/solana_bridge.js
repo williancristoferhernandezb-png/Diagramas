@@ -134,19 +134,6 @@
     throw lastError || new Error('RPC Devnet no disponible');
   }
 
-  async function postBackend(path, body) {
-    const resp = await fetch(backendBase() + path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const data = await resp.json();
-    if (!resp.ok) {
-      return { ok: false, error: data.error || 'Error del servidor (' + resp.status + ')', data };
-    }
-    return { ok: true, data };
-  }
-
   // ─── 1. Detectar wallet (Phantom, Solflare, Backpack, etc.) ───
   window.solanaDetect = function() {
     const wallets = [];
@@ -344,350 +331,87 @@
     }
   };
 
-  // ─── 10. Enviar SOL a una dirección (transacción real via Phantom/Solflare) ───
-  window.solanaSendSOL = async function(toAddress, solAmount, groupName) {
+  // ─── 10. Cargar @solana/web3.js bajo demanda (el IIFE trae su propio Buffer) ───
+  let _web3Loading = null;
+  function loadWeb3() {
+    if (window.solanaWeb3) return Promise.resolve(window.solanaWeb3);
+    if (!_web3Loading) {
+      _web3Loading = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://unpkg.com/@solana/web3.js@1.98.0/lib/index.iife.min.js';
+        s.onload = () => (window.solanaWeb3 ? resolve(window.solanaWeb3) : reject(new Error('web3 no disponible')));
+        s.onerror = () => { _web3Loading = null; reject(new Error('No se pudo cargar la librería de Solana. Revisa tu conexión.')); };
+        document.head.appendChild(s);
+      });
+    }
+    return _web3Loading;
+  }
+
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  // ─── 11. Firmar y enviar una transacción armada por el servidor (base64) ───
+  // El servidor construye el pago (monto, bóveda, reference) y la wallet solo lo firma.
+  window.solanaSignAndSendSerialized = async function(txBase64) {
     try {
-      const resolved = resolveProvider();
+      const resolved = resolveProvider(_activeProviderName || '');
       const sol = resolved?.provider;
-      if (!sol || !sol.isConnected) return json({ success: false, error: 'Wallet no conectada' });
-
-      // Esperar a que @solana/web3.js esté disponible
-      let web3 = window.solanaWeb3;
-      if (!web3) {
-        if (!window.Buffer) {
-          try {
-            await new Promise((resolve, reject) => {
-              const s = document.createElement('script');
-              s.src = 'https://bundle.run/buffer@6.0.3';
-              s.onload = () => {
-                if (window.buffer && window.buffer.Buffer) {
-                  window.Buffer = window.buffer.Buffer;
-                  globalThis.Buffer = window.buffer.Buffer;
-                }
-                resolve();
-              };
-              s.onerror = reject;
-              document.head.appendChild(s);
-            });
-          } catch (e) {
-            console.warn('Buffer CDN fallback falló:', e);
-          }
-        }
-        await new Promise((resolve, reject) => {
-          const s = document.createElement('script');
-          s.src = 'https://unpkg.com/@solana/web3.js@1.98.0/lib/index.iife.min.js';
-          s.onload = resolve;
-          s.onerror = reject;
-          document.head.appendChild(s);
-        });
-        web3 = window.solanaWeb3;
-      }
-      if (!web3) return json({ success: false, error: '@solana/web3.js no disponible' });
-
-      const fromPubkey = sol.publicKey;
-      const toPubkey = new web3.PublicKey(toAddress);
-      const lamports = Math.round(solAmount * web3.LAMPORTS_PER_SOL);
-
-      // Intentar obtener blockhash con fallback RPC si el primario falla
-      let connection = new web3.Connection(RPC_URLS[0], 'confirmed');
-      let latest;
-      for (let i = 0; i < RPC_URLS.length; i++) {
-        try {
-          connection = new web3.Connection(RPC_URLS[i], 'confirmed');
-          latest = await connection.getLatestBlockhash('confirmed');
-          break;
-        } catch (err) {
-          if (i === RPC_URLS.length - 1) throw err;
-        }
-      }
-
-      const tx = new web3.Transaction().add(
-        web3.SystemProgram.transfer({
-          fromPubkey: fromPubkey,
-          toPubkey: toPubkey,
-          lamports: lamports,
-        })
-      );
-      tx.recentBlockhash = latest.blockhash;
-      tx.feePayer = fromPubkey;
-
-      // Firmar y enviar via wallet (abre popup de confirmación)
+      if (!sol || !sol.isConnected) return json({ success: false, error: 'Conecta tu wallet para firmar el pago' });
+      const web3 = await loadWeb3();
+      const tx = web3.Transaction.from(b64ToBytes(txBase64));
       const sent = await sol.signAndSendTransaction(tx);
       const signature = sent?.signature || sent;
-
-      // Esperar confirmación usando blockhash válido
-      await connection.confirmTransaction({
-        signature: signature,
-        blockhash: latest.blockhash,
-        lastValidBlockHeight: latest.lastValidBlockHeight,
-      }, 'confirmed');
-
-      // Notificar al backend en segundo plano para el log del vault (best-effort)
-      postBackend('/api/vault/record-deposit', {
-        fromAddress: fromPubkey.toString(),
-        solAmount: solAmount,
-        groupName: groupName || 'bote',
-        signature: signature,
-      }).catch(() => {});
-
-      return json({
-        success: true,
-        signature: signature,
-        explorer: 'https://explorer.solana.com/tx/' + signature + '?cluster=devnet',
-        amount: solAmount,
-        to: toAddress,
-      });
+      if (!signature || typeof signature !== 'string') return json({ success: false, error: 'La wallet no devolvió la firma' });
+      return json({ success: true, signature });
     } catch (e) {
-      return json({ success: false, error: e.message || 'Error al enviar transacción' });
+      const msg = e?.message || String(e);
+      const rejected = /reject|cancel|denied|declined/i.test(msg) || e?.code === 4001;
+      return json({ success: false, rejected, error: rejected ? 'Cancelaste la firma en tu wallet' : msg });
     }
   };
 
-  // ─── 11. Solicitar reembolso desde el vault (cancelación o gasto) ───
-  window.solanaRequestRefund = async function(toAddress, solAmount, reason) {
-    try {
-      const lamports = Math.round(solAmount * 1e9);
-      const res = await postBackend('/api/vault/refund', {
-        toAddress,
-        lamports,
-        reason: reason || 'cancelación',
+  // ─── 12. Google Identity Services: access token para iniciar sesión ───
+  let _gisLoading = null;
+  function loadGis() {
+    if (window.google?.accounts?.oauth2) return Promise.resolve();
+    if (!_gisLoading) {
+      _gisLoading = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://accounts.google.com/gsi/client';
+        s.async = true;
+        s.onload = () => resolve();
+        s.onerror = () => { _gisLoading = null; reject(new Error('No se pudo cargar Google. Revisa tu conexión.')); };
+        document.head.appendChild(s);
       });
-      if (!res.ok) return json({ success: false, error: res.error });
-      return json({
-        success: true,
-        signature: res.data.signature,
-        explorer: res.data.explorer,
-        refundedSOL: res.data.refundedSOL,
-        vaultBalance: res.data.vaultBalance,
-      });
-    } catch (e) {
-      return json({ success: false, error: e.message || 'No se pudo conectar al backend' });
     }
-  };
+    return _gisLoading;
+  }
 
-  // ─── 11B. Solicitar reembolso en USDC desde el vault ───
-  window.solanaRequestRefundUSDC = async function(toAddress, usdcAmount, reason) {
-    try {
-      const res = await postBackend('/api/vault/refund-usdc', {
-        toAddress,
-        usdcAmount: Number(usdcAmount),
-        reason: reason || 'cancelación',
-      });
-      if (!res.ok) return json({ success: false, error: res.error });
-      return json({
-        success: true,
-        signature: res.data.signature,
-        explorer: res.data.explorer,
-        refundedUSDC: res.data.refundedUSDC,
-        vaultBalance: res.data.vaultBalance,
-      });
-    } catch (e) {
-      return json({ success: false, error: e.message || 'No se pudo conectar al backend' });
-    }
-  };
+  // Precarga para que el popup se abra dentro del gesto del usuario.
+  window.googlePreload = function() { loadGis().catch(() => {}); };
 
-  // ─── 12. Liquidar bote desde el vault (cierre y reparto) ───
-  window.solanaSettleVault = async function(toAddress, solAmount, groupName) {
-    try {
-      const lamports = Math.round(solAmount * 1e9);
-      const res = await postBackend('/api/vault/settle', {
-        toAddress,
-        lamports,
-        groupName: groupName || 'bote',
-      });
-      if (!res.ok) return json({ success: false, error: res.error });
-      return json({
-        success: true,
-        signature: res.data.signature,
-        explorer: res.data.explorer,
-        payoutSOL: res.data.amountSOL,
-        vaultBalance: res.data.vaultBalance,
-      });
-    } catch (e) {
-      return json({ success: false, error: e.message || 'No se pudo conectar al backend' });
-    }
-  };
-
-  // ─── 12B. Liquidar bote en USDC desde el vault ───
-  window.solanaSettleVaultUSDC = async function(toAddress, usdcAmount, groupName) {
-    try {
-      const res = await postBackend('/api/vault/settle-usdc', {
-        toAddress,
-        usdcAmount: Number(usdcAmount),
-        groupName: groupName || 'bote',
-      });
-      if (!res.ok) return json({ success: false, error: res.error });
-      return json({
-        success: true,
-        signature: res.data.signature,
-        explorer: res.data.explorer,
-        payoutUSDC: res.data.refundedUSDC,
-        vaultBalance: res.data.vaultBalance,
-      });
-    } catch (e) {
-      return json({ success: false, error: e.message || 'No se pudo conectar al backend' });
-    }
-  };
-
-  // ─── 15. Enviar USDC a una dirección (transacción real via Phantom/Solflare) ───
-  // Requiere que el vault ya haya creado el USDC mint y el usuario tenga tokens.
-  window.solanaSendUSDC = async function(toAddress, usdcAmount, groupName) {
-    try {
-      const resolved = resolveProvider();
-      const sol = resolved?.provider;
-      if (!sol || !sol.isConnected) return json({ success: false, error: 'Wallet no conectada' });
-
-      let web3 = window.solanaWeb3;
-      if (!web3) {
-        if (!window.Buffer) {
-          try {
-            await new Promise((resolve, reject) => {
-              const s = document.createElement('script');
-              s.src = 'https://bundle.run/buffer@6.0.3';
-              s.onload = () => {
-                if (window.buffer && window.buffer.Buffer) {
-                  window.Buffer = window.buffer.Buffer;
-                  globalThis.Buffer = window.buffer.Buffer;
-                }
-                resolve();
-              };
-              s.onerror = reject;
-              document.head.appendChild(s);
-            });
-          } catch (e) {}
-        }
-        await new Promise((resolve, reject) => {
-          const s = document.createElement('script');
-          s.src = 'https://unpkg.com/@solana/web3.js@1.98.0/lib/index.iife.min.js';
-          s.onload = resolve;
-          s.onerror = reject;
-          document.head.appendChild(s);
+  window.googleAccessToken = function(clientId) {
+    return new Promise((resolve) => {
+      loadGis().then(() => {
+        const client = window.google.accounts.oauth2.initTokenClient({
+          client_id: clientId,
+          scope: 'openid email profile',
+          callback: (resp) => {
+            if (resp && resp.access_token) resolve(json({ accessToken: resp.access_token }));
+            else resolve(json({ error: resp?.error_description || resp?.error || 'Google no devolvió acceso' }));
+          },
+          error_callback: (err) => {
+            const closed = err?.type === 'popup_closed' || err?.type === 'popup_failed_to_open';
+            resolve(json({ error: closed ? 'Cerraste la ventana de Google' : (err?.message || 'No se pudo iniciar con Google'), cancelled: closed }));
+          },
         });
-        web3 = window.solanaWeb3;
-      }
-      if (!web3) return json({ success: false, error: '@solana/web3.js no disponible' });
-
-      // Obtener el mint USDC y la token account del vault desde el backend
-      const infoResp = await fetch(backendBase() + '/api/vault/usdc-info');
-      if (!infoResp.ok) return json({ success: false, error: 'No se pudo obtener info USDC del vault' });
-      const info = await infoResp.json();
-      if (!info.usdcMint) return json({ success: false, error: 'USDC mint no configurado en el vault. Ejecuta /api/setup/usdc primero.' });
-
-      const mintPubkey = new web3.PublicKey(info.usdcMint);
-      const fromPubkey = sol.publicKey;
-      const toPubkey = new web3.PublicKey(toAddress);
-      const amount = Math.round(usdcAmount * 1_000_000); // 6 decimales
-
-      // Obtener/crear Associated Token Accounts
-      // Usamos las instrucciones SPL Token manualmente vía transferencia directa
-      const TOKEN_PROGRAM_ID = new web3.PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
-      const ASSOCIATED_TOKEN_PROGRAM_ID = new web3.PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
-
-      // Derivar ATAs
-      function deriveATA(owner, mint) {
-        return web3.PublicKey.findProgramAddressSync(
-          [owner.toBuffer(), TOKEN_PROGRAM_ID.toBuffer(), mint.toBuffer()],
-          ASSOCIATED_TOKEN_PROGRAM_ID
-        )[0];
-      }
-
-      const fromATA = deriveATA(fromPubkey, mintPubkey);
-      const toATA = deriveATA(toPubkey, mintPubkey);
-
-      let connection = new web3.Connection(RPC_URLS[0], 'confirmed');
-      let latest;
-      for (let i = 0; i < RPC_URLS.length; i++) {
-        try {
-          connection = new web3.Connection(RPC_URLS[i], 'confirmed');
-          latest = await connection.getLatestBlockhash('confirmed');
-          break;
-        } catch (err) {
-          if (i === RPC_URLS.length - 1) throw err;
-        }
-      }
-
-      const tx = new web3.Transaction();
-
-      // Verificar si la ATA destino existe; si no, crear instrucción para crearla
-      const toATAInfo = await connection.getAccountInfo(toATA);
-      if (!toATAInfo) {
-        // createAssociatedTokenAccountInstruction manual
-        const keys = [
-          { pubkey: fromPubkey, isSigner: true, isWritable: true },   // payer
-          { pubkey: toATA, isSigner: false, isWritable: true },        // ata
-          { pubkey: toPubkey, isSigner: false, isWritable: false },    // owner
-          { pubkey: mintPubkey, isSigner: false, isWritable: false },  // mint
-          { pubkey: web3.SystemProgram.programId, isSigner: false, isWritable: false },
-          { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
-        ];
-        tx.add(new web3.TransactionInstruction({
-          keys,
-          programId: ASSOCIATED_TOKEN_PROGRAM_ID,
-          data: Buffer.alloc(0),
-        }));
-      }
-
-      // SPL Token transfer instruction (data = [3, ...u64 amount LE])
-      const transferData = Buffer.alloc(9);
-      transferData.writeUInt8(3, 0); // Transfer instruction index
-      // Escribir amount como u64 little-endian
-      const lo = amount & 0xffffffff;
-      const hi = Math.floor(amount / 0x100000000) & 0xffffffff;
-      transferData.writeUInt32LE(lo, 1);
-      transferData.writeUInt32LE(hi, 5);
-
-      tx.add(new web3.TransactionInstruction({
-        keys: [
-          { pubkey: fromATA, isSigner: false, isWritable: true },
-          { pubkey: toATA, isSigner: false, isWritable: true },
-          { pubkey: fromPubkey, isSigner: true, isWritable: false },
-        ],
-        programId: TOKEN_PROGRAM_ID,
-        data: transferData,
-      }));
-
-      tx.recentBlockhash = latest.blockhash;
-      tx.feePayer = fromPubkey;
-
-      const sent = await sol.signAndSendTransaction(tx);
-      const signature = sent?.signature || sent;
-
-      await connection.confirmTransaction({
-        signature: signature,
-        blockhash: latest.blockhash,
-        lastValidBlockHeight: latest.lastValidBlockHeight,
-      }, 'confirmed');
-
-      // Notificar al backend
-      postBackend('/api/vault/record-deposit', {
-        fromAddress: fromPubkey.toString(),
-        usdcAmount: usdcAmount,
-        groupName: groupName || 'bote',
-        signature: signature,
-        currency: 'USDC',
-      }).catch(() => {});
-
-      return json({
-        success: true,
-        signature: signature,
-        explorer: 'https://explorer.solana.com/tx/' + signature + '?cluster=devnet',
-        amount: usdcAmount,
-        currency: 'USDC',
-        to: toAddress,
-      });
-    } catch (e) {
-      return json({ success: false, error: e.message || 'Error al enviar USDC' });
-    }
-  };
-
-  // ─── 13. Info del vault (visualizar existencia) ───
-  window.solanaGetVaultInfo = async function() {
-    try {
-      const resp = await fetch(backendBase() + '/api/vault/info');
-      const data = await resp.json();
-      return json(data);
-    } catch (e) {
-      return json({ exists: false, error: e.message });
-    }
+        client.requestAccessToken({ prompt: '' });
+      }).catch((e) => resolve(json({ error: e.message })));
+    });
   };
 
   // ─── 14. Abrir URL externa de forma segura ───

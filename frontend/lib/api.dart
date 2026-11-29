@@ -7,7 +7,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-enum ApiErrorKind { offline, timeout, notFound, server, invalid }
+enum ApiErrorKind { offline, timeout, unauthorized, notFound, server, invalid }
 
 class ApiException implements Exception {
   final ApiErrorKind kind;
@@ -49,19 +49,29 @@ class ApiClient {
   final Duration timeout;
   final http.Client _client;
 
+  /// Token de sesión (JWT). Si está, se envía en cada petición.
+  String? token;
+
   ApiClient({String? baseUrl, this.timeout = const Duration(seconds: 8), http.Client? client})
     : baseUrl = baseUrl ?? resolveApiBaseUrl(),
       _client = client ?? http.Client();
 
   Uri _uri(String path) => Uri.parse('$baseUrl$path');
 
-  Future<Map<String, dynamic>> getJson(String path, {Duration? timeout}) =>
-      _send(() => _client.get(_uri(path), headers: {'Accept': 'application/json'}), timeout ?? this.timeout);
+  Map<String, String> _headers({bool json = false}) => {
+    'Accept': 'application/json',
+    if (json) 'Content-Type': 'application/json',
+    if (token != null) 'Authorization': 'Bearer $token',
+  };
 
-  Future<Map<String, dynamic>> postJson(String path, [Map<String, dynamic> body = const {}, Duration? timeout]) => _send(
-    () => _client.post(_uri(path), headers: {'Content-Type': 'application/json', 'Accept': 'application/json'}, body: jsonEncode(body)),
-    timeout ?? this.timeout,
-  );
+  Future<Map<String, dynamic>> getJson(String path, {Duration? timeout}) =>
+      _send(() => _client.get(_uri(path), headers: _headers()), timeout ?? this.timeout);
+
+  Future<Map<String, dynamic>> postJson(String path, [Map<String, dynamic> body = const {}, Duration? timeout]) =>
+      _send(() => _client.post(_uri(path), headers: _headers(json: true), body: jsonEncode(body)), timeout ?? this.timeout);
+
+  Future<Map<String, dynamic>> patchJson(String path, [Map<String, dynamic> body = const {}, Duration? timeout]) =>
+      _send(() => _client.patch(_uri(path), headers: _headers(json: true), body: jsonEncode(body)), timeout ?? this.timeout);
 
   Future<Map<String, dynamic>> _send(Future<http.Response> Function() call, Duration limit) async {
     http.Response res;
@@ -84,6 +94,9 @@ class ApiClient {
       }
     }
 
+    if (res.statusCode == 401) {
+      throw ApiException(ApiErrorKind.unauthorized, _messageOf(body, 'Tu sesión expiró. Vuelve a iniciar sesión.'), statusCode: 401);
+    }
     if (res.statusCode == 404) {
       throw ApiException(ApiErrorKind.notFound, _messageOf(body, 'No encontrado en el servidor.'), statusCode: 404);
     }
@@ -100,46 +113,54 @@ class ApiClient {
     return fallback;
   }
 
-  // ── Métodos de vault (operaciones que NO requieren firma del usuario) ──
+  // Las operaciones que tocan la cadena pueden tardar: confirmar una transacción toma segundos.
+  static const _chain = Duration(seconds: 45);
 
-  /// Solicita reembolso en SOL al backend (el backend firma la TX).
-  Future<Map<String, dynamic>> vaultRefundSOL(String toAddress, double solAmount, {String? reason}) =>
-      postJson('/api/vault/refund', {
-        'toAddress': toAddress,
-        'solAmount': solAmount,
-        if (reason != null) 'reason': reason,
-      }, const Duration(seconds: 30));
+  // ── Autenticación ──
+  Future<Map<String, dynamic>> authConfig() => getJson('/api/auth/config', timeout: const Duration(seconds: 6));
+  Future<Map<String, dynamic>> walletNonce(String address) => postJson('/api/auth/wallet/nonce', {'address': address});
+  Future<Map<String, dynamic>> walletVerify(String address, String nonce, String signature) =>
+      postJson('/api/auth/wallet/verify', {'address': address, 'nonce': nonce, 'signature': signature});
+  Future<Map<String, dynamic>> googleAuth(String accessToken) => postJson('/api/auth/google', {'accessToken': accessToken});
+  Future<Map<String, dynamic>> emailStart(String email) => postJson('/api/auth/email/start', {'email': email});
+  Future<Map<String, dynamic>> emailVerify(String email, String code) => postJson('/api/auth/email/verify', {'email': email, 'code': code});
 
-  /// Solicita reembolso en USDC al backend.
-  Future<Map<String, dynamic>> vaultRefundUSDC(String toAddress, double usdcAmount, {String? reason}) =>
-      postJson('/api/vault/refund-usdc', {
-        'toAddress': toAddress,
-        'usdcAmount': usdcAmount,
-        if (reason != null) 'reason': reason,
-      }, const Duration(seconds: 30));
+  // ── Perfil ──
+  Future<Map<String, dynamic>> me() => getJson('/api/me', timeout: const Duration(seconds: 15));
+  Future<Map<String, dynamic>> updateMe(String name) => patchJson('/api/me', {'name': name});
+  Future<Map<String, dynamic>> activity({int limit = 100}) => getJson('/api/me/activity?limit=$limit');
+  Future<Map<String, dynamic>> faucet(String currency) => postJson('/api/me/faucet', {'currency': currency}, _chain);
 
-  /// Liquidación final en SOL.
-  Future<Map<String, dynamic>> vaultSettleSOL(String toAddress, double solAmount, {String? groupName}) =>
-      postJson('/api/vault/settle', {
-        'toAddress': toAddress,
-        'solAmount': solAmount,
-        if (groupName != null) 'groupName': groupName,
-      }, const Duration(seconds: 30));
+  // ── Botes ──
+  Future<Map<String, dynamic>> publicGroup(String code) => getJson('/api/public/groups/$code');
+  Future<Map<String, dynamic>> groups() => getJson('/api/groups', timeout: const Duration(seconds: 15));
+  Future<Map<String, dynamic>> group(String code) => getJson('/api/groups/$code');
+  Future<Map<String, dynamic>> createGroup(Map<String, dynamic> body) => postJson('/api/groups', body, _chain);
+  Future<Map<String, dynamic>> joinGroup(String code) => postJson('/api/groups/$code/join');
+  Future<Map<String, dynamic>> vault(String code) => getJson('/api/groups/$code/vault', timeout: const Duration(seconds: 15));
+  Future<Map<String, dynamic>> setProtocol(String code, String protocol) => patchJson('/api/groups/$code/protocol', {'protocol': protocol});
+  Future<Map<String, dynamic>> fastForward(String code, int days) => postJson('/api/groups/$code/fast-forward', {'days': days});
 
-  /// Liquidación final en USDC.
-  Future<Map<String, dynamic>> vaultSettleUSDC(String toAddress, double usdcAmount, {String? groupName}) =>
-      postJson('/api/vault/settle-usdc', {
-        'toAddress': toAddress,
-        'usdcAmount': usdcAmount,
-        if (groupName != null) 'groupName': groupName,
-      }, const Duration(seconds: 30));
+  // ── Cobros ──
+  Future<Map<String, dynamic>> depositPrepare(String code) => postJson('/api/groups/$code/deposit/prepare', const {}, _chain);
+  Future<Map<String, dynamic>> depositLink(String code) => postJson('/api/groups/$code/deposit/link', const {}, _chain);
+  Future<Map<String, dynamic>> depositConfirm(String code, String reference, {String? signature}) =>
+      postJson('/api/groups/$code/deposit/confirm', {'reference': reference, if (signature != null) 'signature': signature}, _chain);
+  Future<Map<String, dynamic>> depositCustodial(String code) => postJson('/api/groups/$code/deposit/custodial', const {}, _chain);
+  Future<Map<String, dynamic>> cancel(String code, {String? userId}) => postJson('/api/groups/$code/cancel', {if (userId != null) 'userId': userId}, _chain);
 
-  /// Información general del vault (SOL).
-  Future<Map<String, dynamic>> vaultInfo() => getJson('/api/vault/info');
+  // ── Votaciones y gastos ──
+  Future<Map<String, dynamic>> createPoll(String code, String question, List<String> options) =>
+      postJson('/api/groups/$code/polls', {'question': question, 'options': options});
+  Future<Map<String, dynamic>> vote(String code, String pollId, int option) => postJson('/api/groups/$code/polls/$pollId/vote', {'option': option});
+  Future<Map<String, dynamic>> closePoll(String code, String pollId) => postJson('/api/groups/$code/polls/$pollId/close');
+  Future<Map<String, dynamic>> addExpense(String code, Map<String, dynamic> body) => postJson('/api/groups/$code/expenses', body, _chain);
+  Future<Map<String, dynamic>> voteExpense(String code, String expenseId, bool approve) =>
+      postJson('/api/groups/$code/expenses/$expenseId/vote', {'approve': approve}, _chain);
 
-  /// Información del vault USDC.
-  Future<Map<String, dynamic>> vaultUsdcInfo() => getJson('/api/vault/usdc-info');
-
-  /// Balance de un bote específico.
-  Future<Map<String, dynamic>> boteBalance(int boteId) => getJson('/api/bote/$boteId/balance');
+  // ── Asistencia y cierre ──
+  Future<Map<String, dynamic>> openCheckIn(String code) => postJson('/api/groups/$code/checkin/open');
+  Future<Map<String, dynamic>> checkIn(String code, {String? userId, bool all = false}) =>
+      postJson('/api/groups/$code/checkin', {if (userId != null) 'userId': userId, if (all) 'all': true});
+  Future<Map<String, dynamic>> settle(String code) => postJson('/api/groups/$code/settle', const {}, const Duration(seconds: 120));
 }

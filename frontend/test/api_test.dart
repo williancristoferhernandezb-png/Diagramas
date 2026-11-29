@@ -31,7 +31,7 @@ void main() {
 
   test('un servidor que no responde a tiempo se traduce a timeout', () async {
     final api = _client(
-      (_) => Completer<http.Response>().future, // nunca completa
+      (_) => Completer<http.Response>().future,
       timeout: const Duration(milliseconds: 50),
     );
     expect(
@@ -40,23 +40,39 @@ void main() {
     );
   });
 
-  test('404 se expone como notFound (el bote ya no existe)', () async {
-    final api = _client((_) async => http.Response(jsonEncode({'error': 'Bote no encontrado'}), 404));
+  test('401 se expone como unauthorized', () async {
+    final api = _client(
+      (_) async => http.Response(
+        jsonEncode({'error': 'Tu sesión expiró'}),
+        401,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      ),
+    );
     await expectLater(
-      api.getJson('/api/bote/9/balance'),
+      api.me(),
+      throwsA(isA<ApiException>()
+          .having((e) => e.kind, 'kind', ApiErrorKind.unauthorized)
+          .having((e) => e.message, 'message', 'Tu sesión expiró')),
+    );
+  });
+
+  test('404 se expone como notFound', () async {
+    final api = _client((_) async => http.Response(jsonEncode({'error': 'Ese bote no existe'}), 404));
+    await expectLater(
+      api.group('NOPE00'),
       throwsA(isA<ApiException>()
           .having((e) => e.isNotFound, 'isNotFound', true)
-          .having((e) => e.message, 'message', 'Bote no encontrado')),
+          .having((e) => e.message, 'message', 'Ese bote no existe')),
     );
   });
 
   test('500 usa el mensaje del servidor cuando existe', () async {
-    final api = _client((_) async => http.Response(jsonEncode({'error': 'Ejecuta /api/setup primero'}), 500));
+    final api = _client((_) async => http.Response(jsonEncode({'error': 'Falta configurar USDC'}), 500));
     await expectLater(
-      api.postJson('/api/bote/crear', {'nombre': 'x'}),
+      api.postJson('/api/groups', {'name': 'x'}),
       throwsA(isA<ApiException>()
           .having((e) => e.kind, 'kind', ApiErrorKind.server)
-          .having((e) => e.message, 'message', 'Ejecuta /api/setup primero')),
+          .having((e) => e.message, 'message', 'Falta configurar USDC')),
     );
   });
 
@@ -76,83 +92,83 @@ void main() {
     );
   });
 
-  // ── Tests para métodos de vault ──
-
-  test('vaultRefundUSDC envía POST correcto y devuelve la respuesta', () async {
+  test('envía Authorization Bearer cuando hay token', () async {
     final api = _client((req) async {
-      expect(req.method, 'POST');
-      expect(req.url.path, '/api/vault/refund-usdc');
-      final body = jsonDecode(req.body) as Map;
-      expect(body['toAddress'], 'ABC123');
-      expect(body['usdcAmount'], 50.0);
-      expect(body['reason'], 'Cancelación de Viaje');
-      return http.Response(jsonEncode({'success': true, 'signature': 'txSig123'}), 200);
-    });
-    final res = await api.vaultRefundUSDC('ABC123', 50.0, reason: 'Cancelación de Viaje');
-    expect(res['success'], true);
-    expect(res['signature'], 'txSig123');
+      expect(req.headers['Authorization'], 'Bearer jwt-123');
+      expect(req.url.path, '/api/me');
+      return http.Response(jsonEncode({'user': {'id': 'u_1'}}), 200);
+    })..token = 'jwt-123';
+    final res = await api.me();
+    expect((res['user'] as Map)['id'], 'u_1');
   });
 
-  test('vaultRefundSOL envía POST a /api/vault/refund', () async {
+  test('endpoints de auth (wallet, google, email)', () async {
+    final calls = <String>[];
     final api = _client((req) async {
-      expect(req.url.path, '/api/vault/refund');
-      final body = jsonDecode(req.body) as Map;
-      expect(body['solAmount'], 0.25);
-      return http.Response(jsonEncode({'success': true, 'signature': 'solTx'}), 200);
+      calls.add('${req.method} ${req.url.path}');
+      return http.Response(jsonEncode({'ok': true}), 200);
     });
-    final res = await api.vaultRefundSOL('XYZ', 0.25);
-    expect(res['success'], true);
+    await api.authConfig();
+    await api.walletNonce('ADDR');
+    await api.walletVerify('ADDR', 'n1', 'sig1');
+    await api.googleAuth('gtoken');
+    await api.emailStart('a@b.com');
+    await api.emailVerify('a@b.com', '123456');
+    expect(calls, [
+      'GET /api/auth/config',
+      'POST /api/auth/wallet/nonce',
+      'POST /api/auth/wallet/verify',
+      'POST /api/auth/google',
+      'POST /api/auth/email/start',
+      'POST /api/auth/email/verify',
+    ]);
   });
 
-  test('vaultSettleUSDC envía POST a /api/vault/settle-usdc', () async {
+  test('endpoints de botes, cobros, gastos y cierre', () async {
+    final calls = <String>[];
     final api = _client((req) async {
-      expect(req.url.path, '/api/vault/settle-usdc');
-      final body = jsonDecode(req.body) as Map;
-      expect(body['usdcAmount'], 100.0);
-      expect(body['groupName'], 'Viaje Tulum');
-      return http.Response(jsonEncode({'success': true, 'signature': 'settleUsdcTx'}), 200);
-    });
-    final res = await api.vaultSettleUSDC('DEST', 100.0, groupName: 'Viaje Tulum');
-    expect(res['success'], true);
-  });
+      calls.add('${req.method} ${req.url.path}');
+      return http.Response(jsonEncode({'ok': true}), 200);
+    })..token = 'tok';
 
-  test('vaultSettleSOL envía POST a /api/vault/settle', () async {
-    final api = _client((req) async {
-      expect(req.url.path, '/api/vault/settle');
-      final body = jsonDecode(req.body) as Map;
-      expect(body['solAmount'], 0.5);
-      return http.Response(jsonEncode({'success': true, 'signature': 'settleSolTx'}), 200);
-    });
-    final res = await api.vaultSettleSOL('DEST', 0.5);
-    expect(res['success'], true);
-  });
+    await api.publicGroup('TULUM7');
+    await api.createGroup({'name': 'Viaje'});
+    await api.joinGroup('TULUM7');
+    await api.vault('TULUM7');
+    await api.depositPrepare('TULUM7');
+    await api.depositLink('TULUM7');
+    await api.depositConfirm('TULUM7', 'ref1', signature: 'sig1');
+    await api.depositCustodial('TULUM7');
+    await api.cancel('TULUM7', userId: 'u_2');
+    await api.createPoll('TULUM7', 'Q?', ['A', 'B']);
+    await api.vote('TULUM7', 'p_1', 0);
+    await api.closePoll('TULUM7', 'p_1');
+    await api.addExpense('TULUM7', {'desc': 'Hotel', 'amount': 50});
+    await api.voteExpense('TULUM7', 'e_1', true);
+    await api.openCheckIn('TULUM7');
+    await api.checkIn('TULUM7', all: true);
+    await api.settle('TULUM7');
+    await api.faucet('USDC');
 
-  test('boteBalance lee GET /api/bote/:id/balance', () async {
-    final api = _client((req) async {
-      expect(req.method, 'GET');
-      expect(req.url.path, '/api/bote/3/balance');
-      return http.Response(jsonEncode({'currency': 'USDC', 'usdcBalance': 42.5}), 200);
-    });
-    final res = await api.boteBalance(3);
-    expect(res['usdcBalance'], 42.5);
-  });
-
-  test('boteBalance para SOL devuelve solBalance', () async {
-    final api = _client((req) async {
-      return http.Response(jsonEncode({'currency': 'SOL', 'solBalance': 1.5, 'usdcBalance': null}), 200);
-    });
-    final res = await api.boteBalance(1);
-    expect(res['solBalance'], 1.5);
-    expect(res['currency'], 'SOL');
-  });
-
-  test('vaultRefundUSDC con error 500 lanza ApiException.server', () async {
-    final api = _client((_) async => http.Response(jsonEncode({'error': 'Fondos USDC insuficientes'}), 400));
-    await expectLater(
-      api.vaultRefundUSDC('ADDR', 999.0),
-      throwsA(isA<ApiException>()
-          .having((e) => e.kind, 'kind', ApiErrorKind.server)
-          .having((e) => e.message, 'msg', 'Fondos USDC insuficientes')),
-    );
+    expect(calls, [
+      'GET /api/public/groups/TULUM7',
+      'POST /api/groups',
+      'POST /api/groups/TULUM7/join',
+      'GET /api/groups/TULUM7/vault',
+      'POST /api/groups/TULUM7/deposit/prepare',
+      'POST /api/groups/TULUM7/deposit/link',
+      'POST /api/groups/TULUM7/deposit/confirm',
+      'POST /api/groups/TULUM7/deposit/custodial',
+      'POST /api/groups/TULUM7/cancel',
+      'POST /api/groups/TULUM7/polls',
+      'POST /api/groups/TULUM7/polls/p_1/vote',
+      'POST /api/groups/TULUM7/polls/p_1/close',
+      'POST /api/groups/TULUM7/expenses',
+      'POST /api/groups/TULUM7/expenses/e_1/vote',
+      'POST /api/groups/TULUM7/checkin/open',
+      'POST /api/groups/TULUM7/checkin',
+      'POST /api/groups/TULUM7/settle',
+      'POST /api/me/faucet',
+    ]);
   });
 }

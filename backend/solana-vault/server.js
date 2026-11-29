@@ -12,10 +12,19 @@ const {
 const path = require('path');
 
 const app = express();
+app.set('trust proxy', 1);
+// CORS: ALLOWED_ORIGINS="https://mi-app.vercel.app,http://localhost:8080" (vacío = cualquier origen).
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
 app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  const origin = req.headers.origin;
+  if (!ALLOWED_ORIGINS.length) res.header('Access-Control-Allow-Origin', '*');
+  else if (origin && ALLOWED_ORIGINS.includes(origin)) {
+    res.header('Access-Control-Allow-Origin', origin);
+    res.header('Vary', 'Origin');
+  }
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Admin-Key');
+  res.header('X-Content-Type-Options', 'nosniff');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
@@ -250,6 +259,31 @@ if (serverState.botes.length > 0) {
 // ═══════════════════════════════════════════
 //  API: Status de conexión
 // ═══════════════════════════════════════════
+// ═══════════════════════════════════════════
+//  API principal (auth, botes compartidos, cobros y pagos): src/api.js
+// ═══════════════════════════════════════════
+const { mountApi } = require('./src/api');
+const api = mountApi(app, {
+  connection,
+  getAdmin: () => serverState.adminWallet,
+  getUsdcMint: () => serverState.usdcMint,
+  log: logTx,
+  baseDir: __dirname,
+});
+
+// Las rutas antiguas mueven fondos sin saber quién llama: solo con X-Admin-Key = ADMIN_API_KEY.
+// En local (sin RENDER ni NODE_ENV=production) siguen abiertas para pruebas.
+const IS_PROD = !!process.env.RENDER || process.env.NODE_ENV === 'production';
+function requireAdmin(req, res, next) {
+  const key = process.env.ADMIN_API_KEY;
+  if (key ? req.headers['x-admin-key'] === key : !IS_PROD) return next();
+  res.status(403).json({ error: 'Ruta administrativa: requiere X-Admin-Key' });
+}
+app.use([
+  '/api/wallet', '/api/setup', '/api/bote', '/api/botes', '/api/log', '/api/explorer',
+  '/api/vault/refund', '/api/vault/refund-usdc', '/api/vault/settle', '/api/vault/settle-usdc', '/api/vault/record-deposit',
+], requireAdmin);
+
 app.get('/api/status', async (req, res) => {
   try {
     const slot = await connection.getSlot();
@@ -1244,9 +1278,18 @@ function logTx(type, message, txHash = null) {
 // ═══════════════════════════════════════════
 //  START SERVER
 // ═══════════════════════════════════════════
+// Respaldo: un error no capturado se registra, pero no tumba el servicio.
+process.on('unhandledRejection', (e) => logTx('err', `Promesa rechazada sin capturar: ${e?.stack || e}`));
+
 const PORT = process.env.PORT || 3456;
-app.listen(PORT, () => {
-  console.log(`\n🚀 SplitYield Backend REAL corriendo en http://localhost:${PORT}`);
-  console.log(`📡 Conectado a Solana Devnet: ${RPC_URLS[0]}`);
-  console.log(`\n🌐 Abre http://localhost:${PORT} en tu navegador\n`);
-});
+api.ready
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`\n🚀 SplitYield Backend corriendo en http://localhost:${PORT}`);
+      console.log(`📡 Solana Devnet: ${RPC_URLS[0]} · almacenamiento: ${api.store.backend}`);
+    });
+  })
+  .catch((e) => {
+    console.error('No se pudo iniciar el almacenamiento:', e);
+    process.exit(1);
+  });

@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 
+import 'solana_web.dart';
 import 'store.dart';
 import 'theme.dart';
 
@@ -129,7 +130,9 @@ class BackendBanner extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      checking ? 'Reconectando con el servidor…' : 'Modo sin conexión · datos locales',
+                      checking
+                          ? (s.live ? 'Despertando el servidor…' : 'Reconectando con el servidor…')
+                          : (s.live ? 'Sin conexión · mostrando tu última copia' : 'Modo sin conexión · datos locales'),
                       style: const TextStyle(fontSize: 13, color: textSecondary, letterSpacing: -0.1),
                     ),
                   ),
@@ -147,29 +150,7 @@ class BackendBanner extends StatelessWidget {
   }
 }
 
-/// Estado de sincronización de un bote con el backend (para tarjetas de grupo).
-class SyncChip extends StatelessWidget {
-  final Group g;
-  const SyncChip(this.g, {super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    switch (g.syncState) {
-      case SyncState.synced:
-      case SyncState.none:
-        return const SizedBox.shrink();
-      case SyncState.pending:
-        return const SkeletonBox(width: 64, height: 20, radius: 10);
-      case SyncState.failed:
-        return Tooltip(
-          message: g.syncError ?? 'No se pudo sincronizar',
-          child: GestureDetector(onTap: () => Store.of(context).syncGroupToBackend(g), child: const Pill('Sin sincronizar · reintentar', statusWarn)),
-        );
-    }
-  }
-}
-
-/// Saldo real del bote leído del backend, con skeleton, error y fallback al saldo local.
+/// Saldo real de la bóveda del bote en la cadena (solo botes conectados), con skeleton y reintento.
 class OnchainVaultCard extends StatelessWidget {
   final Group g;
   const OnchainVaultCard(this.g, {super.key});
@@ -177,37 +158,16 @@ class OnchainVaultCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Store.of(context);
-    final localLabel = 'Saldo local: ${usd(g.vault)}';
+    if (!g.live) return const SizedBox.shrink(); // la demo no tiene bóveda real
 
-    // Bote local que nunca intentó sincronizar (p. ej. los de la demo): nada que mostrar.
-    if (g.boteId == null && g.syncState == SyncState.none) return const SizedBox.shrink();
+    if (g.vaultLoading && g.onchainVault == null) return const _Row(child: VaultSkeleton());
 
-    // Aún no existe en el servidor.
-    if (g.boteId == null) {
-      if (g.syncState == SyncState.pending) {
-        return const _Row(child: VaultSkeleton());
-      }
+    if (g.vaultError != null && g.onchainVault == null) {
       return _Row(
         child: _Message(
           icon: Icons.cloud_off_rounded,
           color: statusWarn,
-          text: '${g.syncError ?? 'Este bote aún no está en el servidor.'} · $localLabel',
-          action: 'Reintentar',
-          onAction: () => s.syncGroupToBackend(g),
-        ),
-      );
-    }
-
-    if (g.vaultLoading && g.onchainVault == null) {
-      return const _Row(child: VaultSkeleton());
-    }
-
-    if (g.vaultError != null) {
-      return _Row(
-        child: _Message(
-          icon: Icons.error_outline_rounded,
-          color: statusDanger,
-          text: '${g.vaultError} · $localLabel',
+          text: 'No pudimos leer el saldo en la red. Contabilidad del bote: ${usd(g.vault)}',
           action: 'Reintentar',
           onAction: () => s.refreshGroupVault(g),
         ),
@@ -215,7 +175,7 @@ class OnchainVaultCard extends StatelessWidget {
     }
 
     final onchain = g.onchainVault ?? 0;
-    final currLabel = g.currency == 'SOL' ? 'SOL' : 'USDC';
+    final isSol = g.currency == 'SOL';
     return _Row(
       child: Row(
         children: [
@@ -227,21 +187,31 @@ class OnchainVaultCard extends StatelessWidget {
                   children: [
                     const SolanaMark(size: 11),
                     const SizedBox(width: 6),
-                    Text('Saldo on-chain · $currLabel', style: const TextStyle(color: textSecondary, fontSize: 12.5)),
+                    Flexible(
+                      child: Text('Bóveda on-chain · ${isSol ? 'SOL' : 'USDC'}', overflow: TextOverflow.ellipsis, style: const TextStyle(color: textSecondary, fontSize: 12.5)),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  g.currency == 'SOL' ? '${onchain.toStringAsFixed(4)} SOL' : usd(onchain),
-                  style: tabularStyle.copyWith(fontSize: 20, fontWeight: FontWeight.w800),
+                  isSol ? '${onchain.toStringAsFixed(4)} SOL' : usd(onchain),
+                  style: tabularStyle.copyWith(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4),
                 ),
               ],
             ),
           ),
+          if (g.bovedaPublicKey != null)
+            IconButton(
+              tooltip: 'Ver en Solana Explorer',
+              onPressed: () => SolanaWeb.openUrl('https://explorer.solana.com/address/${g.bovedaPublicKey}?cluster=devnet'),
+              icon: const Icon(Icons.open_in_new_rounded, color: textSecondary, size: 19),
+            ),
           IconButton(
             tooltip: 'Actualizar saldo',
             onPressed: g.vaultLoading ? null : () => s.refreshGroupVault(g),
-            icon: Icon(Icons.refresh_rounded, color: textSecondary, size: 20),
+            icon: g.vaultLoading
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 1.8, color: textSecondary))
+                : const Icon(Icons.refresh_rounded, color: textSecondary, size: 20),
           ),
         ],
       ),

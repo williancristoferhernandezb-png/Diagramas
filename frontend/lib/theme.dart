@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 // ---------- Design tokens: Solana nocturno con acabado Apple ----------
 // Fondo negro con un tinte azul muy leve (no negro puro), superficies opacas
@@ -937,7 +938,7 @@ class _GoogleGPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// QR decorativo generado a partir de un texto (demo visual).
+/// QR real escaneable generado a partir de `data` (enlaces de invitación, Solana Pay, etc.).
 class FakeQr extends StatelessWidget {
   final String data;
   final double size;
@@ -950,34 +951,17 @@ class FakeQr extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       border: Border.all(color: borderStrong),
     ),
-    child: CustomPaint(size: Size.square(size), painter: _QrPainter(data.hashCode)),
+    child: QrImageView(
+      data: data,
+      version: QrVersions.auto,
+      size: size,
+      padding: EdgeInsets.zero,
+      backgroundColor: Colors.white,
+      errorCorrectionLevel: QrErrorCorrectLevel.M,
+      eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: Color(0xFF09090D)),
+      dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: Color(0xFF09090D)),
+    ),
   );
-}
-
-class _QrPainter extends CustomPainter {
-  final int seed;
-  _QrPainter(this.seed);
-  @override
-  void paint(Canvas c, Size s) {
-    const n = 25;
-    final cell = s.width / n, p = Paint()..color = const Color(0xFF09090D);
-    var x = seed & 0x7fffffff;
-    bool finder(int i, int j) => (i < 7 && j < 7) || (i >= n - 7 && j < 7) || (i < 7 && j >= n - 7);
-    for (var i = 0; i < n; i++) {
-      for (var j = 0; j < n; j++) {
-        x = (x * 1103515245 + 12345) & 0x7fffffff;
-        if (!finder(i, j) && x % 2 == 0) c.drawRect(Rect.fromLTWH(i * cell, j * cell, cell, cell), p);
-      }
-    }
-    for (final o in [Offset.zero, Offset((n - 7) * cell, 0), Offset(0, (n - 7) * cell)]) {
-      c.drawRect(o & Size.square(7 * cell), p);
-      c.drawRect((o + Offset(cell, cell)) & Size.square(5 * cell), Paint()..color = Colors.white);
-      c.drawRect((o + Offset(2 * cell, 2 * cell)) & Size.square(3 * cell), p);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_QrPainter o) => o.seed != seed;
 }
 
 class ModalHeader extends StatelessWidget {
