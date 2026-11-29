@@ -596,7 +596,7 @@ class _SolanaPainter extends CustomPainter {
   bool shouldRepaint(_SolanaPainter o) => o.mono != mono;
 }
 
-/// Marca de Pernil: una moneda partida en diagonal sobre el gradiente de Solana.
+/// Marca de Pernil: hocico geométrico + orejas Solana sobre fondo obsidiana.
 class BrandMark extends StatelessWidget {
   final double size;
   const BrandMark({super.key, this.size = 30});
@@ -605,9 +605,10 @@ class BrandMark extends StatelessWidget {
     width: size,
     height: size,
     decoration: BoxDecoration(
-      gradient: solanaGradient,
-      borderRadius: BorderRadius.circular(size * 0.3),
-      boxShadow: [BoxShadow(color: solPurple.withValues(alpha: 0.35), blurRadius: size * 0.5, offset: Offset(0, size * 0.12))],
+      color: bgCanvas,
+      borderRadius: BorderRadius.circular(size * 0.27),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.14), width: 1),
+      boxShadow: [BoxShadow(color: solPurple.withValues(alpha: 0.28), blurRadius: size * 0.48, offset: Offset(0, size * 0.1))],
     ),
     child: CustomPaint(painter: _SplitCoinPainter()),
   );
@@ -616,18 +617,49 @@ class BrandMark extends StatelessWidget {
 class _SplitCoinPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size s) {
-    final c = s.center(Offset.zero);
-    final r = s.width * 0.27;
-    final gap = s.width * 0.055;
-    final paint = Paint()..color = Colors.white;
-    // Dos mitades separadas por un corte diagonal: "split" + "yield".
-    canvas.save();
-    canvas.translate(c.dx, c.dy);
-    canvas.rotate(-0.785398); // -45°
-    final rect = Rect.fromCircle(center: Offset.zero, radius: r);
-    canvas.drawArc(rect.shift(Offset(0, -gap)), 3.14159, 3.14159, true, paint);
-    canvas.drawArc(rect.shift(Offset(0, gap)), 0, 3.14159, true, paint..color = Colors.white.withValues(alpha: 0.72));
-    canvas.restore();
+    final w = s.width;
+    final h = s.height;
+    final earPaint = Paint()
+      ..shader = const LinearGradient(
+        colors: [solPurple, Color(0xFF6E7CFF), solGreen],
+        stops: [0.0, 0.5, 1.0],
+      ).createShader(Rect.fromLTWH(w * 0.26, h * 0.24, w * 0.48, h * 0.10));
+
+    // Orejas minimalistas en ángulo Solana (21°) centradas sobre el hocico.
+    final leftEar = Path()
+      ..moveTo(w * 0.265, h * 0.245)
+      ..lineTo(w * 0.415, h * 0.245)
+      ..lineTo(w * 0.435, h * 0.312)
+      ..lineTo(w * 0.285, h * 0.312)
+      ..close();
+    final rightEar = Path()
+      ..moveTo(w * 0.585, h * 0.245)
+      ..lineTo(w * 0.735, h * 0.245)
+      ..lineTo(w * 0.715, h * 0.312)
+      ..lineTo(w * 0.565, h * 0.312)
+      ..close();
+    canvas.drawPath(leftEar, earPaint);
+    canvas.drawPath(rightEar, earPaint);
+
+    // Hocico cápsula limpio + dos ranuras verticales de bóveda.
+    final snout = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.185, h * 0.358, w * 0.63, h * 0.39),
+      Radius.circular(w * 0.185),
+    );
+    canvas.drawRRect(snout, Paint()..color = textPrimary);
+
+    final slotPaint = Paint()..color = bgCanvas;
+    final slotW = w * 0.082;
+    final slotH = h * 0.195;
+    final slotY = h * 0.456;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.345, slotY, slotW, slotH), Radius.circular(slotW * 0.5)),
+      slotPaint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.573, slotY, slotW, slotH), Radius.circular(slotW * 0.5)),
+      slotPaint,
+    );
   }
 
   @override
