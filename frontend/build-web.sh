@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala Flutter y compila la web en Vercel (la imagen de build no lo trae).
+# Instala Flutter y compila la web (lo usan Render y Vercel; sus imágenes de build no traen Flutter).
 # Variables: API_BASE_URL (URL del backend), FLUTTER_VERSION (opcional).
 set -euo pipefail
 
