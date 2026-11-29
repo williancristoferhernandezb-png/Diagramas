@@ -1284,6 +1284,320 @@ function logTx(type, message, txHash = null) {
 }
 
 // ═══════════════════════════════════════════
+//  LULO YIELD INTEGRATION
+//  En Devnet: simulación con mismas tasas.
+//  En Mainnet: llamadas reales a api.lulo.fi
+// ═══════════════════════════════════════════
+
+const LULO_API_KEY = process.env.LULO_API_KEY || '';
+const LULO_BASE_URL = process.env.LULO_BASE_URL || 'https://api.lulo.fi';
+const IS_MAINNET = (process.env.SOLANA_CLUSTER || 'devnet') === 'mainnet-beta';
+
+// Estado de yield por bote (simulado en Devnet, real en Mainnet)
+const yieldState = {};
+
+function getYieldState(boteId) {
+  if (!yieldState[boteId]) {
+    yieldState[boteId] = {
+      depositedInLulo: 0,       // USDC depositados en Lulo
+      yieldEarned: 0,            // rendimiento acumulado
+      currentApy: 0.065,         // APY actual (6.5% default Lulo)
+      depositedAt: null,         // timestamp del depósito
+      lastYieldCalc: null,       // último cálculo de yield
+      protocol: 'Lulo',          // protocolo activo
+      status: 'idle',            // idle | deposited | withdrawn
+    };
+  }
+  return yieldState[boteId];
+}
+
+// Calcula yield simulado basado en tiempo transcurrido
+function calculateSimulatedYield(state) {
+  if (state.status !== 'deposited' || !state.lastYieldCalc) return;
+  const now = Date.now();
+  const elapsedMs = now - state.lastYieldCalc;
+  const elapsedDays = elapsedMs / (1000 * 60 * 60 * 24);
+  const dailyRate = state.currentApy / 365;
+  state.yieldEarned += state.depositedInLulo * dailyRate * elapsedDays;
+  state.lastYieldCalc = now;
+}
+
+// ── Depositar fondos de un bote en Lulo ──
+app.post('/api/lulo/deposit', async (req, res) => {
+  try {
+    const { boteId, amount } = req.body;
+    if (!boteId) return res.status(400).json({ error: 'boteId requerido' });
+    
+    const usdcAmount = Number(amount) || 0;
+    if (usdcAmount <= 0) return res.status(400).json({ error: 'amount debe ser > 0' });
+
+    const state = getYieldState(boteId);
+
+    if (IS_MAINNET && LULO_API_KEY) {
+      // ── MAINNET: Llamada real a Lulo API ──
+      const fetch = (await import('node-fetch')).default;
+      const depositResp = await fetch(`${LULO_BASE_URL}/v1/generate.transactions.deposit?priorityFee=50000`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': LULO_API_KEY,
+        },
+        body: JSON.stringify({
+          owner: adminWallet.publicKey.toString(),
+          mintAddress: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC Mainnet
+          depositType: 'protected',
+          amount: Math.round(usdcAmount * 1_000_000), // 6 decimales
+        }),
+      });
+
+      if (!depositResp.ok) {
+        const err = await depositResp.text();
+        return res.status(500).json({ error: 'Error Lulo API: ' + err });
+      }
+
+      const txData = await depositResp.json();
+      
+      // Firmar y enviar la transacción generada por Lulo
+      // (txData contiene la transacción serializada)
+      if (txData.transaction) {
+        const txBuf = Buffer.from(txData.transaction, 'base64');
+        const tx = Transaction.from(txBuf);
+        tx.sign(adminWallet);
+        const sig = await connection.sendRawTransaction(tx.serialize());
+        await connection.confirmTransaction(sig, 'confirmed');
+        
+        state.depositedInLulo += usdcAmount;
+        state.depositedAt = Date.now();
+        state.lastYieldCalc = Date.now();
+        state.status = 'deposited';
+
+        logTx('tx', `🏦 Depositados ${usdcAmount} USDC en Lulo (bote: ${boteId})`, sig);
+        return res.json({
+          success: true,
+          deposited: usdcAmount,
+          signature: sig,
+          protocol: 'Lulo (Protected)',
+          message: `${usdcAmount} USDC invertidos en Lulo generando rendimiento`,
+        });
+      }
+    }
+
+    // ── DEVNET: Simulación de depósito en Lulo ──
+    state.depositedInLulo += usdcAmount;
+    state.depositedAt = Date.now();
+    state.lastYieldCalc = Date.now();
+    state.status = 'deposited';
+    state.currentApy = 0.065; // 6.5% APY como Lulo real
+
+    logTx('info', `🏦 [SIM] Depositados ${usdcAmount} USDC en Lulo simulado (bote: ${boteId})`);
+
+    res.json({
+      success: true,
+      deposited: usdcAmount,
+      protocol: 'Lulo (Simulado - Devnet)',
+      apy: state.currentApy,
+      message: `${usdcAmount} USDC invertidos en Lulo (simulado). APY: ${(state.currentApy * 100).toFixed(1)}%`,
+      simulated: true,
+    });
+  } catch (e) {
+    console.error('Error en /api/lulo/deposit:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Consultar balance + yield de un bote en Lulo ──
+app.get('/api/lulo/balance/:boteId', async (req, res) => {
+  try {
+    const { boteId } = req.params;
+    const state = getYieldState(boteId);
+
+    if (IS_MAINNET && LULO_API_KEY) {
+      // ── MAINNET: Consultar cuenta real en Lulo ──
+      const fetch = (await import('node-fetch')).default;
+      const accResp = await fetch(`${LULO_BASE_URL}/v1/account/${adminWallet.publicKey.toString()}`, {
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': LULO_API_KEY,
+        },
+      });
+
+      if (accResp.ok) {
+        const accData = await accResp.json();
+        return res.json({
+          success: true,
+          deposited: (accData.totalDeposited || 0) / 1_000_000,
+          yieldEarned: (accData.totalInterestEarned || 0) / 1_000_000,
+          currentApy: accData.currentApy || 0,
+          totalBalance: ((accData.totalDeposited || 0) + (accData.totalInterestEarned || 0)) / 1_000_000,
+          positions: accData.positions || [],
+          protocol: 'Lulo',
+          simulated: false,
+        });
+      }
+    }
+
+    // ── DEVNET: Calcular yield simulado ──
+    calculateSimulatedYield(state);
+
+    const totalBalance = state.depositedInLulo + state.yieldEarned;
+    const elapsedHours = state.depositedAt 
+      ? (Date.now() - state.depositedAt) / (1000 * 60 * 60) 
+      : 0;
+
+    res.json({
+      success: true,
+      deposited: state.depositedInLulo,
+      yieldEarned: Math.round(state.yieldEarned * 1_000_000) / 1_000_000, // 6 decimales
+      currentApy: state.currentApy,
+      totalBalance: Math.round(totalBalance * 1_000_000) / 1_000_000,
+      protocol: state.protocol,
+      status: state.status,
+      hoursActive: Math.round(elapsedHours * 100) / 100,
+      simulated: true,
+    });
+  } catch (e) {
+    console.error('Error en /api/lulo/balance:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Retirar fondos de Lulo (al liquidar bote) ──
+app.post('/api/lulo/withdraw', async (req, res) => {
+  try {
+    const { boteId } = req.body;
+    if (!boteId) return res.status(400).json({ error: 'boteId requerido' });
+
+    const state = getYieldState(boteId);
+    if (state.status !== 'deposited' || state.depositedInLulo === 0) {
+      return res.status(400).json({ error: 'No hay fondos depositados en Lulo para este bote' });
+    }
+
+    // Calcular yield final
+    calculateSimulatedYield(state);
+    const totalToWithdraw = state.depositedInLulo + state.yieldEarned;
+
+    if (IS_MAINNET && LULO_API_KEY) {
+      // ── MAINNET: Retiro real de Lulo ──
+      const fetch = (await import('node-fetch')).default;
+      const withdrawResp = await fetch(`${LULO_BASE_URL}/v1/generate.transactions.withdraw`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': LULO_API_KEY,
+        },
+        body: JSON.stringify({
+          owner: adminWallet.publicKey.toString(),
+          mintAddress: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+          withdrawType: 'protected',
+          amount: Math.round(totalToWithdraw * 1_000_000),
+        }),
+      });
+
+      if (!withdrawResp.ok) {
+        const err = await withdrawResp.text();
+        return res.status(500).json({ error: 'Error Lulo API: ' + err });
+      }
+
+      const txData = await withdrawResp.json();
+      if (txData.transaction) {
+        const txBuf = Buffer.from(txData.transaction, 'base64');
+        const tx = Transaction.from(txBuf);
+        tx.sign(adminWallet);
+        const sig = await connection.sendRawTransaction(tx.serialize());
+        await connection.confirmTransaction(sig, 'confirmed');
+
+        const withdrawn = totalToWithdraw;
+        state.depositedInLulo = 0;
+        state.yieldEarned = 0;
+        state.status = 'withdrawn';
+
+        logTx('tx', `💰 Retirados ${withdrawn.toFixed(2)} USDC de Lulo (bote: ${boteId})`, sig);
+        return res.json({
+          success: true,
+          withdrawn,
+          yieldEarned: state.yieldEarned,
+          signature: sig,
+          protocol: 'Lulo',
+        });
+      }
+    }
+
+    // ── DEVNET: Simulación de retiro ──
+    const withdrawn = totalToWithdraw;
+    const yieldAmount = state.yieldEarned;
+
+    state.depositedInLulo = 0;
+    state.yieldEarned = 0;
+    state.status = 'withdrawn';
+
+    logTx('info', `💰 [SIM] Retirados ${withdrawn.toFixed(4)} USDC de Lulo (yield: ${yieldAmount.toFixed(4)} USDC, bote: ${boteId})`);
+
+    res.json({
+      success: true,
+      withdrawn: Math.round(withdrawn * 1_000_000) / 1_000_000,
+      capital: Math.round((withdrawn - yieldAmount) * 1_000_000) / 1_000_000,
+      yieldEarned: Math.round(yieldAmount * 1_000_000) / 1_000_000,
+      protocol: 'Lulo (Simulado)',
+      simulated: true,
+      message: `Retirados ${withdrawn.toFixed(2)} USDC (capital + ${yieldAmount.toFixed(4)} de rendimiento)`,
+    });
+  } catch (e) {
+    console.error('Error en /api/lulo/withdraw:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Cambiar protocolo/estrategia de yield ──
+app.post('/api/lulo/strategy', (req, res) => {
+  const { boteId, protocol } = req.body;
+  if (!boteId) return res.status(400).json({ error: 'boteId requerido' });
+
+  const state = getYieldState(boteId);
+  
+  // Calcular yield acumulado antes de cambiar
+  calculateSimulatedYield(state);
+
+  const strategies = {
+    'Lulo': { apy: 0.065, name: 'Lulo (Protected)' },
+    'Kamino': { apy: 0.078, name: 'Kamino Lending' },
+    'MarginFi': { apy: 0.055, name: 'MarginFi' },
+    'Drift': { apy: 0.072, name: 'Drift Protocol' },
+  };
+
+  const selected = strategies[protocol] || strategies['Lulo'];
+  state.currentApy = selected.apy;
+  state.protocol = protocol || 'Lulo';
+  state.lastYieldCalc = Date.now();
+
+  logTx('info', `🔄 Estrategia cambiada a ${selected.name} (${(selected.apy * 100).toFixed(1)}% APY) para bote: ${boteId}`);
+
+  res.json({
+    success: true,
+    protocol: state.protocol,
+    apy: state.currentApy,
+    name: selected.name,
+    yieldAccumulated: Math.round(state.yieldEarned * 1_000_000) / 1_000_000,
+  });
+});
+
+// ── Info general de Lulo ──
+app.get('/api/lulo/info', (req, res) => {
+  res.json({
+    available: true,
+    protocols: [
+      { id: 'Lulo', name: 'Lulo (Protected)', apy: 6.5, risk: 'bajo', description: 'Agregador de yield con protección automática' },
+      { id: 'Kamino', name: 'Kamino Lending', apy: 7.8, risk: 'medio', description: 'Protocolo de liquidez optimizado' },
+      { id: 'MarginFi', name: 'MarginFi', apy: 5.5, risk: 'bajo', description: 'Lending descentralizado en Solana' },
+      { id: 'Drift', name: 'Drift Protocol', apy: 7.2, risk: 'medio', description: 'DEX perpetual con yield en depósitos' },
+    ],
+    isMainnet: IS_MAINNET,
+    hasApiKey: !!LULO_API_KEY,
+    luloFee: '10% sobre rendimiento',
+    minDeposit: 1, // 1 USDC mínimo
+  });
+});
+
+// ═══════════════════════════════════════════
 //  START SERVER
 // ═══════════════════════════════════════════
 const PORT = process.env.PORT || 3456;
