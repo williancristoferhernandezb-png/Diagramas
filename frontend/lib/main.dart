@@ -18,18 +18,18 @@ Future<void> main() async {
   store
     ..checkBackend()
     ..initSolana();
-  runApp(SplitYieldApp(store: store));
+  runApp(PernilApp(store: store));
 }
 
-class SplitYieldApp extends StatefulWidget {
+class PernilApp extends StatefulWidget {
   final AppStore store;
-  const SplitYieldApp({super.key, required this.store});
+  const PernilApp({super.key, required this.store});
 
   @override
-  State<SplitYieldApp> createState() => _SplitYieldAppState();
+  State<PernilApp> createState() => _PernilAppState();
 }
 
-class _SplitYieldAppState extends State<SplitYieldApp> {
+class _PernilAppState extends State<PernilApp> {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   late final StreamSubscription<String> _sub;
 
@@ -55,7 +55,7 @@ class _SplitYieldAppState extends State<SplitYieldApp> {
     return Store(
       store: widget.store,
       child: MaterialApp(
-        title: 'SplitYield — Botes grupales que rinden',
+        title: 'Pernil — Botes grupales que rinden',
         debugShowCheckedModeBanner: false,
         scaffoldMessengerKey: _messenger,
         scrollBehavior: const AppScrollBehavior(),

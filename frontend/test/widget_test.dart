@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:splityield/home.dart';
-import 'package:splityield/main.dart';
-import 'package:splityield/store.dart';
+import 'package:pernil/home.dart';
+import 'package:pernil/main.dart';
+import 'package:pernil/store.dart';
 
 void main() {
   test('reparto: multas y rendimiento van a los asistentes', () {
@@ -67,7 +67,7 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final store = AppStore();
-    await t.pumpWidget(SplitYieldApp(store: store));
+    await t.pumpWidget(PernilApp(store: store));
     await t.tap(find.text('Google'));
     await t.pump(const Duration(milliseconds: 300));
     expect(store.loggedIn, isFalse);
@@ -87,7 +87,7 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final store = AppStore();
-    await t.pumpWidget(SplitYieldApp(store: store));
+    await t.pumpWidget(PernilApp(store: store));
     await t.tap(find.text('Probar demo'));
     await t.pumpAndSettle();
     expect(find.text('PATRIMONIO TOTAL'), findsOneWidget);
@@ -109,7 +109,7 @@ void main() {
     await t.pumpWidget(
       MediaQuery(
         data: const MediaQueryData(textScaler: TextScaler.linear(1.2)),
-        child: SplitYieldApp(store: store),
+        child: PernilApp(store: store),
       ),
     );
     await t.pumpAndSettle();

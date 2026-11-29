@@ -17,7 +17,7 @@ String _inviteLink(String code) {
     final base = Uri.base;
     return '${base.scheme}://${base.host}${base.hasPort ? ':${base.port}' : ''}/b/$code';
   }
-  return 'https://splityield.app/b/$code';
+  return 'https://pernil.app/b/$code';
 }
 
 void showInvite(BuildContext context, Group g) {
@@ -67,7 +67,7 @@ void showInvite(BuildContext context, Group g) {
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: const Color(0xFF25D366), foregroundColor: bgCanvas),
                 onPressed: () {
-                  final text = Uri.encodeComponent('Únete a ${g.name} en SplitYield: $link (código ${g.code})');
+                  final text = Uri.encodeComponent('Únete a ${g.name} en Pernil: $link (código ${g.code})');
                   SolanaWeb.openUrl('https://wa.me/?text=$text');
                 },
                 icon: const Icon(Icons.chat_rounded, size: 18),
@@ -1021,7 +1021,7 @@ void _depositSheet(BuildContext context, Group g) {
                 else
                   (
                     0,
-                    'Saldo SplitYield',
+                    'Saldo Pernil',
                     'Disponible ${usd(s.usdcBalance)} · ${s.solBalance.toStringAsFixed(3)} SOL',
                     Icons.account_balance_wallet_outlined,
                   ),
@@ -1148,7 +1148,7 @@ void _depositSheet(BuildContext context, Group g) {
               ],
             ] else ...[
               for (final (i, title, sub, icon) in [
-                (0, 'Saldo SplitYield', 'Disponible ${usd(s.balance)}', Icons.account_balance_wallet_outlined),
+                (0, 'Saldo Pernil', 'Disponible ${usd(s.balance)}', Icons.account_balance_wallet_outlined),
                 (1, 'Otra wallet (QR)', 'Desde Phantom, Solflare u otra app', Icons.qr_code_rounded),
                 (2, 'Tarjeta de débito o crédito', 'Paga directo y deposita en USDC', Icons.credit_card_rounded),
               ])
@@ -1219,7 +1219,7 @@ void _depositSheet(BuildContext context, Group g) {
                 Text(live ? 'Red: Solana Devnet' : 'Red: Solana', style: const TextStyle(color: textMuted, fontSize: 12)),
                 const Spacer(),
                 Text(
-                  live ? (s.walletConnected ? 'Gas: ~0.000005 SOL' : 'Comisión cubierta por SplitYield') : 'Sin frases semilla · Gas \$0',
+                  live ? (s.walletConnected ? 'Gas: ~0.000005 SOL' : 'Comisión cubierta por Pernil') : 'Sin frases semilla · Gas \$0',
                   style: const TextStyle(color: textSecondary, fontSize: 12),
                 ),
               ],
@@ -2663,7 +2663,7 @@ class _CloseTabState extends State<CloseTab> {
                           child: OutlinedButton.icon(
                             onPressed: () {
                               final txt =
-                                  'SplitYield · ${g.name}\nAsistentes: ${st.attendees} · Cancelaciones: ${st.flakers}\nBote repartido: ${usd(st.pool)} USDC (${usd(st.perAttendee)} c/u)';
+                                  'Pernil · ${g.name}\nAsistentes: ${st.attendees} · Cancelaciones: ${st.flakers}\nBote repartido: ${usd(st.pool)} USDC (${usd(st.perAttendee)} c/u)';
                               Clipboard.setData(ClipboardData(text: txt));
                               snack(context, 'Resumen de cierre copiado');
                             },

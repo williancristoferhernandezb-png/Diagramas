@@ -596,7 +596,7 @@ class _SolanaPainter extends CustomPainter {
   bool shouldRepaint(_SolanaPainter o) => o.mono != mono;
 }
 
-/// Marca de SplitYield: una moneda partida en diagonal sobre el gradiente de Solana.
+/// Marca de Pernil: una moneda partida en diagonal sobre el gradiente de Solana.
 class BrandMark extends StatelessWidget {
   final double size;
   const BrandMark({super.key, this.size = 30});
@@ -646,7 +646,7 @@ class BrandLockup extends StatelessWidget {
       SizedBox(width: size * 0.36),
       Flexible(
         child: Text(
-          'SplitYield',
+          'Pernil',
           maxLines: 1,
           overflow: TextOverflow.fade,
           softWrap: false,

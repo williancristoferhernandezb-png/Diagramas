@@ -1,4 +1,4 @@
-// API de SplitYield: autenticación, botes compartidos, cobros on-chain y movimientos.
+// API de Pernil: autenticación, botes compartidos, cobros on-chain y movimientos.
 // El servidor es la fuente de verdad: calcula y ejecuta todo movimiento de dinero.
 
 const path = require('path');
@@ -37,14 +37,14 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
   const cfg = {
     googleClientId: (env.GOOGLE_CLIENT_ID || '').trim(),
     resendKey: (env.RESEND_API_KEY || '').trim(),
-    emailFrom: env.EMAIL_FROM || 'SplitYield <onboarding@resend.dev>',
+    emailFrom: env.EMAIL_FROM || 'Pernil <onboarding@resend.dev>',
     devCodes: env.AUTH_DEV_CODES === '1',
     solPerUsd: Number(env.SOL_PER_USD || 0.005),
     faucetUsdc: Number(env.FAUCET_USDC || 500),
     faucetSol: Number(env.FAUCET_SOL || 0.25),
   };
 
-  const store = new Store({ databaseUrl: env.DATABASE_URL, filePath: path.join(baseDir, '.splityield-data.json'), log });
+  const store = new Store({ databaseUrl: env.DATABASE_URL, filePath: path.join(baseDir, '.pernil-data.json'), log });
   // La clave de cifrado de bóvedas y wallets custodiadas NO depende de JWT_SECRET: rotar las sesiones
   // no debe dejar las claves guardadas indescifrables. Cambiar ENCRYPTION_SECRET o la wallet admin sí lo haría.
   const sec = new Security({ jwtSecret, encryptionSecret: env.ENCRYPTION_SECRET || adminSecretSeed() });
@@ -288,7 +288,7 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
     const address = str(req.body?.address, 64, 'Dirección');
     try { new PublicKey(address); } catch (_) { fail(400, 'Dirección Solana inválida'); }
     const nonce = randomId();
-    const message = `SplitYield quiere que inicies sesión con tu cuenta de Solana:\n${address}\n\nEsta firma no mueve fondos ni cuesta comisión.\n\nNonce: ${nonce}\nEmitido: ${new Date().toISOString()}`;
+    const message = `Pernil quiere que inicies sesión con tu cuenta de Solana:\n${address}\n\nEsta firma no mueve fondos ni cuesta comisión.\n\nNonce: ${nonce}\nEmitido: ${new Date().toISOString()}`;
     nonces.set(nonce, { address, message, exp: Date.now() + 5 * 60_000 });
     res.json({ nonce, message });
   }));
@@ -352,9 +352,9 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
         body: JSON.stringify({
           from: cfg.emailFrom,
           to: [email],
-          subject: `Tu código de SplitYield: ${code}`,
-          text: `Tu código para entrar a SplitYield es ${code}. Vence en 10 minutos.`,
-          html: `<div style="font-family:system-ui,sans-serif;font-size:16px"><p>Tu código para entrar a <b>SplitYield</b>:</p><p style="font-size:32px;font-weight:700;letter-spacing:6px">${code}</p><p style="color:#666">Vence en 10 minutos. Si no lo pediste, ignora este correo.</p></div>`,
+          subject: `Tu código de Pernil: ${code}`,
+          text: `Tu código para entrar a Pernil es ${code}. Vence en 10 minutos.`,
+          html: `<div style="font-family:system-ui,sans-serif;font-size:16px"><p>Tu código para entrar a <b>Pernil</b>:</p><p style="font-size:32px;font-weight:700;letter-spacing:6px">${code}</p><p style="color:#666">Vence en 10 minutos. Si no lo pediste, ignora este correo.</p></div>`,
         }),
       });
       if (!r.ok) {
@@ -524,7 +524,7 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
     const g = requireGroup(req.params.code, req.user);
     requireOpen(g);
     if (D.member(g, req.user.id).status !== 'invited') fail(409, 'Ya aportaste tu cuota');
-    if (req.user.wallet.custodial) fail(400, 'Tu cuenta usa saldo SplitYield: paga desde la opción de saldo');
+    if (req.user.wallet.custodial) fail(400, 'Tu cuenta usa saldo Pernil: paga desde la opción de saldo');
     await ensureVaultReady(g);
     const dep = await newDeposit(g, req.user, 'wallet');
     const transaction = await chain.buildDepositTx({ payer: req.user.wallet.address, vault: g.vault.address, amountUsd: dep.amountUsd, currency: g.currency, reference: dep.reference });
@@ -538,7 +538,7 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
     if (D.member(g, req.user.id).status !== 'invited') fail(409, 'Ya aportaste tu cuota');
     await ensureVaultReady(g);
     const dep = await newDeposit(g, req.user, 'solana-pay');
-    const url = chain.payUrl({ vault: g.vault.address, amountUsd: dep.amountUsd, currency: g.currency, reference: dep.reference, label: 'SplitYield', message: `Cuota de ${req.user.name} · ${g.name}` });
+    const url = chain.payUrl({ vault: g.vault.address, amountUsd: dep.amountUsd, currency: g.currency, reference: dep.reference, label: 'Pernil', message: `Cuota de ${req.user.name} · ${g.name}` });
     res.json({ url, reference: dep.reference, display: chain.displayAmount(dep.amountUsd, g.currency), vault: g.vault.address });
   }));
 

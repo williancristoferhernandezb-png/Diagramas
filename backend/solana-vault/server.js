@@ -1,4 +1,4 @@
-// server.js — Backend real de SplitYield conectado a Solana Devnet
+// server.js — Backend real de Pernil conectado a Solana Devnet
 const express = require('express');
 const fs = require('fs');
 const {
@@ -923,7 +923,7 @@ async function sendSolFromVault({ toAddress, lamports, reason, label }) {
   }
 
   const amountSOL = amountLamports / LAMPORTS_PER_SOL;
-  logTx('info', `${label}: ${amountSOL} SOL → ${toAddress.slice(0, 8)}... (${reason || 'SplitYield'})`);
+  logTx('info', `${label}: ${amountSOL} SOL → ${toAddress.slice(0, 8)}... (${reason || 'Pernil'})`);
 
   const tx = new Transaction().add(
     SystemProgram.transfer({
@@ -1329,7 +1329,7 @@ const PORT = process.env.PORT || 3456;
 api.ready
   .then(() => {
     app.listen(PORT, () => {
-      console.log(`\n🚀 SplitYield Backend corriendo en http://localhost:${PORT}`);
+      console.log(`\n🚀 Pernil Backend corriendo en http://localhost:${PORT}`);
       console.log(`📡 Solana Devnet: ${RPC_URLS[0]} · almacenamiento: ${api.store.backend}`);
     });
   })

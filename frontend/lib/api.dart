@@ -81,7 +81,7 @@ class ApiClient {
       throw const ApiException(ApiErrorKind.timeout, 'El servidor tardó demasiado en responder.');
     } on http.ClientException {
       // Cubre conexión rechazada, DNS, CORS en web y caídas de red.
-      throw const ApiException(ApiErrorKind.offline, 'Sin conexión con el servidor de SplitYield.');
+      throw const ApiException(ApiErrorKind.offline, 'Sin conexión con el servidor de Pernil.');
     }
 
     Map<String, dynamic> body = const {};

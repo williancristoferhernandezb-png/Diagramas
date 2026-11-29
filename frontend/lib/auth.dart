@@ -1130,7 +1130,7 @@ class _WalletSetupState extends State<WalletSetup> {
                                                 style: monoStyle.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
                                               ),
                                               Text(
-                                                s.custodial ? 'Wallet gestionada por SplitYield · Solana Devnet' : 'Solo tú controlas tus fondos · Solana Devnet',
+                                                s.custodial ? 'Wallet gestionada por Pernil · Solana Devnet' : 'Solo tú controlas tus fondos · Solana Devnet',
                                                 style: const TextStyle(color: textSecondary, fontSize: 11.5),
                                               ),
                                             ],

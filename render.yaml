@@ -1,4 +1,4 @@
-# Blueprint de Render: SplitYield completo (API + web + Postgres).
+# Blueprint de Render: Pernil completo (API + web + Postgres).
 # Aplicar: Render → New → Blueprint → este repo. Los valores con sync: false se piden al crear.
 #
 # Los nombres son nuevos a propósito: un Blueprint no puede adoptar servicios creados a mano.
@@ -7,7 +7,7 @@
 services:
   # ── API (Node + Express) ─────────────────────────────────────────────
   - type: web
-    name: splityield-api
+    name: pernil-api
     runtime: node
     plan: starter # mismo plan que el servicio actual: no se duerme (free tarda ~1 min en despertar)
     region: oregon
@@ -21,7 +21,7 @@ services:
         value: "22"
       - key: DATABASE_URL
         fromDatabase:
-          name: splityield-db
+          name: pernil-db
           property: connectionString
       # Firma las sesiones. Rotarlo solo obliga a volver a iniciar sesión.
       - key: JWT_SECRET
@@ -31,7 +31,7 @@ services:
         generateValue: true
       # URL del frontend (CORS). Agrega otros orígenes separados por coma si hace falta.
       - key: ALLOWED_ORIGINS
-        value: https://splityield-web.onrender.com # URL
+        value: https://pernil-web.onrender.com # URL
       # Wallet del servidor (array JSON de 64 números) y mint de USDC de prueba.
       # Reusa los del servicio actual: cambiar la wallet deja indescifrables las bóvedas guardadas.
       - key: ADMIN_WALLET_SECRET
@@ -43,12 +43,12 @@ services:
         sync: false
       - key: RESEND_API_KEY
         sync: false
-      - key: EMAIL_FROM # p. ej. SplitYield <hola@tudominio.com>
+      - key: EMAIL_FROM # p. ej. Pernil <hola@tudominio.com>
         sync: false
 
   # ── Web (Flutter compilado a estático, servido por CDN) ──────────────
   - type: web
-    name: splityield-web
+    name: pernil-web
     runtime: static
     rootDir: frontend
     buildCommand: bash build-web.sh install && bash build-web.sh build
@@ -57,7 +57,7 @@ services:
     envVars:
       # Se incrusta al compilar: si cambia, hay que redesplegar la web.
       - key: API_BASE_URL
-        value: https://splityield-api.onrender.com # URL
+        value: https://pernil-api.onrender.com # URL
     routes:
       # SPA: los enlaces /b/CÓDIGO y cualquier ruta sirven la app (los archivos reales tienen prioridad).
       - type: rewrite
@@ -78,8 +78,8 @@ services:
 databases:
   # free sirve para demo, pero Render lo elimina pasado un periodo: para datos que deben
   # durar usa un plan pagado (p. ej. basic-256mb).
-  - name: splityield-db
+  - name: pernil-db
     plan: free
     region: oregon
-    databaseName: splityield
-    user: splityield
+    databaseName: pernil
+    user: pernil

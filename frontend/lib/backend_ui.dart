@@ -23,7 +23,7 @@ class BootScreen extends StatelessWidget {
               BrandMark(size: 64),
               SizedBox(height: 22),
               Text(
-                'SplitYield',
+                'Pernil',
                 style: TextStyle(fontFamily: fontDisplay, fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.6),
               ),
               SizedBox(height: 28),

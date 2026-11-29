@@ -393,7 +393,7 @@ class GroupsTab extends StatelessWidget {
               Expanded(child: Text(live ? 'BALANCE EN DEVNET' : 'PATRIMONIO TOTAL', style: overlineStyle)),
               if (live)
                 Pill(
-                  s.walletProvider ?? (s.custodial ? 'SplitYield' : 'Wallet'),
+                  s.walletProvider ?? (s.custodial ? 'Pernil' : 'Wallet'),
                   accentPrimary,
                   icon: Icons.account_balance_wallet_rounded,
                 )
@@ -1880,7 +1880,7 @@ class ProfileTab extends StatelessWidget {
                 children: [
                   ListTile(
                     leading: const Icon(Icons.account_balance_wallet_outlined),
-                    title: Text(s.custodial ? 'Cuenta SplitYield (Solana)' : 'Tu cuenta (Solana)'),
+                    title: Text(s.custodial ? 'Cuenta Pernil (Solana)' : 'Tu cuenta (Solana)'),
                     subtitle: Text(
                       s.live ? '$shortWallet · ${usd(s.usdcBalance)} · ${s.solBalance.toStringAsFixed(4)} SOL' : shortWallet,
                       style: monoStyle.copyWith(color: textSecondary, fontSize: 12.5),
@@ -1951,8 +1951,8 @@ class ProfileTab extends StatelessWidget {
                         content: Text(
                           s.live
                               ? (s.custodial
-                                    ? 'Tu cuenta usa una wallet custodiada cifrada en el servidor de SplitYield sobre Solana Devnet.'
-                                    : 'Tu wallet externa (${s.walletProvider ?? 'Wallet'}) guarda tus claves; SplitYield nunca accede a tu frase semilla.')
+                                    ? 'Tu cuenta usa una wallet custodiada cifrada en el servidor de Pernil sobre Solana Devnet.'
+                                    : 'Tu wallet externa (${s.walletProvider ?? 'Wallet'}) guarda tus claves; Pernil nunca accede a tu frase semilla.')
                               : 'En producción puedes exportar tu clave de recuperación protegida en cualquier momento. En esta demo los fondos son simulados.',
                         ),
                         actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Entendido'))],

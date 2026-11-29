@@ -1,4 +1,4 @@
-// SplitYield — Solana Wallet Bridge para Flutter Web
+// Pernil — Solana Wallet Bridge para Flutter Web
 // Todas las funciones retornan JSON strings para fácil parsing en Dart.
 // Soporta Phantom, Solflare y wallets compatibles en Solana Devnet.
 
@@ -421,5 +421,5 @@
     } catch (_) {}
   };
 
-  console.log('🔗 SplitYield Solana Bridge cargado');
+  console.log('🔗 Pernil Solana Bridge cargado');
 })();

@@ -4,14 +4,14 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:splityield/api.dart';
+import 'package:pernil/api.dart';
 
 ApiClient _client(Future<http.Response> Function(http.Request) handler, {Duration timeout = const Duration(seconds: 2)}) =>
     ApiClient(baseUrl: 'http://test.local:3456', timeout: timeout, client: MockClient(handler));
 
 void main() {
   test('normaliza la URL del backend (esquema y barra final)', () {
-    expect(normalizeBaseUrl('splityield.onrender.com/'), 'https://splityield.onrender.com');
+    expect(normalizeBaseUrl('pernil.onrender.com/'), 'https://pernil.onrender.com');
     expect(normalizeBaseUrl(' http://localhost:3456 '), 'http://localhost:3456');
   });
 

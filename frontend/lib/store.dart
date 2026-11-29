@@ -435,7 +435,7 @@ class AppStore extends ChangeNotifier {
   // ── Sesión con el servidor ──
   String? token;
   String userId = '';
-  bool custodial = false; // wallet gestionada por SplitYield (cuentas de Google o correo)
+  bool custodial = false; // wallet gestionada por Pernil (cuentas de Google o correo)
   Map<String, dynamic>? authConfig; // proveedores habilitados en el servidor
   double solPerUsd = 0.005;
   bool get live => token != null;
@@ -446,7 +446,7 @@ class AppStore extends ChangeNotifier {
   // ── Saldos on-chain ──
   double solBalance = 0;
   double usdcBalance = 0;
-  String? walletProvider; // "Phantom", "Solflare"… o "SplitYield" si es custodiada
+  String? walletProvider; // "Phantom", "Solflare"… o "Pernil" si es custodiada
   String? get explorerUrl => wallet.isEmpty ? null : 'https://explorer.solana.com/address/$wallet?cluster=devnet';
   bool balancesLoading = false;
 
@@ -656,7 +656,7 @@ class AppStore extends ChangeNotifier {
       final w = u['wallet'] as Map<String, dynamic>? ?? const {};
       wallet = w['address'] as String? ?? '';
       custodial = w['custodial'] == true;
-      walletProvider = custodial ? 'SplitYield' : (walletProvider == null || walletProvider == 'SplitYield' ? 'Wallet' : walletProvider);
+      walletProvider = custodial ? 'Pernil' : (walletProvider == null || walletProvider == 'Pernil' ? 'Wallet' : walletProvider);
     }
     final b = j['balances'] as Map<String, dynamic>?;
     if (b != null) {
@@ -895,7 +895,7 @@ class AppStore extends ChangeNotifier {
   // ---------- auth (demo local) ----------
   void login(String method, {String mail = ''}) {
     authMethod = method;
-    email = mail.trim().isEmpty ? 'alex@splityield.app' : mail.trim();
+    email = mail.trim().isEmpty ? 'alex@pernil.app' : mail.trim();
     wallet = List.generate(44, (_) => '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'[_rnd.nextInt(58)]).join();
     loggedIn = true;
     notifyListeners();
@@ -934,7 +934,7 @@ class AppStore extends ChangeNotifier {
 
   /// Acceso directo en 1 clic para evaluar la demo sin registro previo.
   void enterDemo() {
-    login('Demo rápida', mail: 'alex@splityield.app');
+    login('Demo rápida', mail: 'alex@pernil.app');
     finishProfile('Alex Rivera');
   }
 
@@ -1156,7 +1156,7 @@ class AppStore extends ChangeNotifier {
     return 'Tu pago se envió y lo seguimos verificando. Aparecerá en unos segundos.';
   }
 
-  /// Pago con el saldo de la cuenta SplitYield (wallet custodiada).
+  /// Pago con el saldo de la cuenta Pernil (wallet custodiada).
   Future<String?> payCustodial(Group g) => _mutate(g, () => api.depositCustodial(g.code), moneyMoved: true, report: false);
 
   /// Enlace de cobro Solana Pay para pagar desde otra wallet (QR).

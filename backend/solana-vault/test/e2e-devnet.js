@@ -9,7 +9,7 @@ const { getAssociatedTokenAddressSync, getAccount, createTransferCheckedInstruct
 const BASE = (process.env.API_URL || 'http://127.0.0.1:3456').replace(/\/$/, '') + '/api';
 const conn = new Connection(clusterApiUrl('devnet'), 'confirmed');
 const phase = process.argv[2] || 'main';
-const statePath = require('os').tmpdir() + '/splityield-e2e-state.json';
+const statePath = require('os').tmpdir() + '/pernil-e2e-state.json';
 let ok = 0;
 const check = (cond, label) => { if (!cond) { console.error('FALLA:', label); process.exit(1); } ok++; console.log('  ✓', label); };
 
@@ -78,7 +78,7 @@ async function main() {
 
   // A paga con saldo custodiado
   const dA = await okCall('POST', `/groups/${code}/deposit/custodial`, null, A.token);
-  check(member(dA.group, A.user.id).status === 'paid', 'A aportó con saldo SplitYield');
+  check(member(dA.group, A.user.id).status === 'paid', 'A aportó con saldo Pernil');
   check((await call('POST', `/groups/${code}/deposit/custodial`, null, A.token)).status === 409, 'no se cobra dos veces');
 
   // B firma la transacción con su propia wallet

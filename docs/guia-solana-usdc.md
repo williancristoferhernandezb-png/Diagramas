@@ -1,6 +1,6 @@
 # 🪙 Guía de Integración Solana — SOL + USDC (Dual Currency)
 
-> **SplitYield** ahora soporta operaciones on-chain con **SOL nativo** y **USDC (stablecoin)**
+> **Pernil** ahora soporta operaciones on-chain con **SOL nativo** y **USDC (stablecoin)**
 > en Solana Devnet. Este documento explica cómo levantar todo en local y probar el flujo completo.
 
 ---
@@ -37,7 +37,7 @@ node server.js
 
 Verás algo como:
 ```
-🚀 SplitYield Backend REAL corriendo en http://localhost:3456
+🚀 Pernil Backend REAL corriendo en http://localhost:3456
 📡 Conectado a Solana Devnet
 ```
 

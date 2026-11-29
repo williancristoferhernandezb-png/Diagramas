@@ -1,4 +1,4 @@
-// Operaciones on-chain de SplitYield sobre Solana.
+// Operaciones on-chain de Pernil sobre Solana.
 // - Cada bote tiene su bóveda (keypair propia); el admin paga las comisiones.
 // - Los depósitos llevan una "reference" (convención Solana Pay) para encontrarlos y verificarlos.
 // - USDC es un token SPL de prueba cuyo mint controla el admin (faucet y rendimiento simulado).
