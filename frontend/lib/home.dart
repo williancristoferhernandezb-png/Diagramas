@@ -425,8 +425,8 @@ class GroupsTab extends StatelessWidget {
                 Container(width: 1, color: borderSubtle, margin: const EdgeInsets.symmetric(horizontal: 14)),
                 Expanded(
                   child: _HeroStat(
-                    label: real ? 'Red' : 'En botes · $groupCount',
-                    value: real ? 'Solana Devnet' : usd(displayLocked),
+                    label: real ? 'USDC disponible' : 'En botes · $groupCount',
+                    value: real ? '${s.usdcBalance.toStringAsFixed(2)} USDC' : usd(displayLocked),
                     valueColor: real ? textPrimary : yieldMint,
                   ),
                 ),
