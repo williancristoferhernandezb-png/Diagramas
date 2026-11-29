@@ -1271,7 +1271,7 @@ class _InviteBannerState extends State<_InviteBanner> {
                       Text(
                         d['settled'] == true
                             ? 'Este bote ya se cerró'
-                            : 'Cuota ${usd((d['quota'] as num?) ?? 0, 0)} ${d['currency'] ?? 'USDC'} · ${d['memberCount']} integrantes · inicia sesión para unirte',
+                            : 'Cuota ${usd((d['quota'] as num?) ?? 0, 0)} ${d['currency'] ?? 'USDC'} · ${d['memberCount']} ${d['memberCount'] == 1 ? 'integrante' : 'integrantes'} · inicia sesión para unirte',
                         style: TextStyle(color: d['settled'] == true ? statusWarn : textSecondary, fontSize: 12.5),
                       ),
                     ],
