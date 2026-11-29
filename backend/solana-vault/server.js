@@ -282,6 +282,8 @@ function requireAdmin(req, res, next) {
 app.use([
   '/api/wallet', '/api/setup', '/api/bote', '/api/botes', '/api/log', '/api/explorer',
   '/api/vault/refund', '/api/vault/refund-usdc', '/api/vault/settle', '/api/vault/settle-usdc', '/api/vault/record-deposit',
+  // Acuñar USDC sin límite: solo administración. Los usuarios usan /api/me/faucet (con sesión y límite).
+  '/api/mint-test-usdc',
 ], requireAdmin);
 
 app.get('/api/status', async (req, res) => {
@@ -997,6 +999,48 @@ app.post('/api/vault/record-deposit', (req, res) => {
     : 'Wallet';
   logTx('tx', `💰 Depósito ${solAmount || ''} SOL (${groupName || 'bote'}) desde ${shortFrom}`, signature);
   res.json({ success: true });
+});
+
+// ═══════════════════════════════════════════
+//  API: Mintear USDC de prueba a una wallet (solo Devnet)
+//  Útil para que los usuarios puedan probar depósitos USDC.
+// ═══════════════════════════════════════════
+app.post('/api/mint-test-usdc', async (req, res) => {
+  try {
+    const { toAddress, amount } = req.body;
+    const admin = serverState.adminWallet;
+    if (!admin) return res.status(400).json({ error: 'Admin wallet no inicializada' });
+    if (!serverState.usdcMint) return res.status(400).json({ error: 'USDC mint no configurado' });
+    if (!toAddress) return res.status(400).json({ error: 'Falta toAddress' });
+
+    const usdcAmount = Number(amount) || 100; // por defecto 100 USDC
+    const toPubkey = new PublicKey(toAddress);
+
+    // Crear o obtener la cuenta de token USDC para el destinatario
+    const toAta = await getOrCreateAssociatedTokenAccount(
+      connection, admin, serverState.usdcMint, toPubkey
+    );
+
+    // Mintear USDC (el admin es mint authority)
+    const sig = await mintTo(
+      connection, admin, serverState.usdcMint,
+      toAta.address, admin, usdcAmount * 1_000_000
+    );
+
+    logTx('tx', `🪙 Minteados ${usdcAmount} USDC de prueba → ${toAddress.slice(0, 8)}...`, sig);
+
+    res.json({
+      success: true,
+      amount: usdcAmount,
+      toAddress,
+      tokenAccount: toAta.address.toBase58(),
+      signature: sig,
+      explorer: `https://explorer.solana.com/tx/${sig}?cluster=devnet`,
+    });
+  } catch (err) {
+    logTx('err', `Error minteando USDC: ${err.message}`);
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ═══════════════════════════════════════════
