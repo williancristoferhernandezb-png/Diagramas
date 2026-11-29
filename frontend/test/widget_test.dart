@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pernil/home.dart';
+import 'package:pernil/l10n.dart';
 import 'package:pernil/main.dart';
 import 'package:pernil/store.dart';
 
 void main() {
+  setUp(() => L10n.current = AppLang.es);
   test('reparto: multas y rendimiento van a los asistentes', () {
     final s = AppStore()
       ..login('Correo')
@@ -112,6 +114,8 @@ void main() {
         child: PernilApp(store: store),
       ),
     );
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byType(GroupCard).first);
     await t.pumpAndSettle();
     await t.tap(find.byType(GroupCard).first);
     await t.pumpAndSettle();

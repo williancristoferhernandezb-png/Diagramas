@@ -87,13 +87,22 @@
   </style>
 </head>
 <body>
-  <div id="sy-preloader" aria-label="Cargando Pernil">
+  <div id="sy-preloader" aria-label="Loading Pernil">
     <div class="sy-spin"></div>
     <div class="sy-brand">◎ Pernil</div>
-    <div class="sy-sub">Preparando bóvedas en USDC…</div>
+    <div class="sy-sub" id="sy-sub">Preparando bóvedas en USDC…</div>
   </div>
 
   <script>
+    (function () {
+      var isEn = /^en/i.test(navigator.language || '');
+      if (isEn) {
+        document.documentElement.lang = 'en';
+        document.title = 'Pernil — Shared pots that earn on Solana';
+        var sub = document.getElementById('sy-sub');
+        if (sub) sub.textContent = 'Preparing USDC vaults…';
+      }
+    })();
     window.addEventListener('flutter-first-frame', function () {
       var el = document.getElementById('sy-preloader');
       if (!el) return;

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'l10n.dart';
 import 'solana_web.dart';
 
 // Dos modos:
@@ -581,8 +582,14 @@ class AppStore extends ChangeNotifier {
   static const _kToken = 'sy_token';
   static const _kCache = 'sy_cache';
 
+  Future<void> setLang(AppLang lang) async {
+    await L10n.save(lang);
+    notifyListeners();
+  }
+
   /// Restaura la sesión guardada y muestra la última copia de datos mientras llega el servidor.
   Future<void> restoreSession() async {
+    await L10n.loadSaved();
     try {
       final prefs = await SharedPreferences.getInstance();
       final saved = prefs.getString(_kToken);

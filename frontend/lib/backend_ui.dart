@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 
+import 'l10n.dart';
 import 'solana_web.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -13,23 +14,23 @@ class BootScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
+    return Scaffold(
       backgroundColor: bgCanvas,
       body: AmbientGlow(
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              BrandMark(size: 64),
-              SizedBox(height: 22),
-              Text(
+              const BrandMark(size: 64),
+              const SizedBox(height: 22),
+              const Text(
                 'Pernil',
                 style: TextStyle(fontFamily: fontDisplay, fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.6),
               ),
-              SizedBox(height: 28),
-              SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: textSecondary)),
-              SizedBox(height: 12),
-              Text('Conectando…', style: TextStyle(color: textMuted, fontSize: 13)),
+              const SizedBox(height: 28),
+              const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: textSecondary)),
+              const SizedBox(height: 12),
+              Text(L10n.t('Conectando…', 'Connecting…'), style: const TextStyle(color: textMuted, fontSize: 13)),
             ],
           ),
         ),
@@ -131,8 +132,12 @@ class BackendBanner extends StatelessWidget {
                   Expanded(
                     child: Text(
                       checking
-                          ? (s.live ? 'Despertando el servidor…' : 'Reconectando con el servidor…')
-                          : (s.live ? 'Sin conexión · mostrando tu última copia' : 'Modo sin conexión · datos locales'),
+                          ? (s.live
+                              ? L10n.t('Despertando el servidor…', 'Waking up server…')
+                              : L10n.t('Reconectando con el servidor…', 'Reconnecting to server…'))
+                          : (s.live
+                              ? L10n.t('Sin conexión · mostrando tu última copia', 'Offline · showing cached data')
+                              : L10n.t('Modo sin conexión · datos locales', 'Offline mode · local data')),
                       style: const TextStyle(fontSize: 13, color: textSecondary, letterSpacing: -0.1),
                     ),
                   ),
@@ -140,7 +145,7 @@ class BackendBanner extends StatelessWidget {
                     height: 36,
                     child: TextButton(
                       onPressed: offline ? () => s.checkBackend() : null,
-                      child: const Text('Reintentar', style: TextStyle(fontSize: 13.5)),
+                      child: Text(L10n.t('Reintentar', 'Retry'), style: const TextStyle(fontSize: 13.5)),
                     ),
                   ),
                 ],
@@ -167,8 +172,11 @@ class OnchainVaultCard extends StatelessWidget {
         child: _Message(
           icon: Icons.cloud_off_rounded,
           color: statusWarn,
-          text: 'No pudimos leer el saldo en la red. Contabilidad del bote: ${usd(g.vault)}',
-          action: 'Reintentar',
+          text: L10n.t(
+            'No pudimos leer el saldo en la red. Contabilidad del bote: ${usd(g.vault)}',
+            'Could not read on-chain balance. Pot ledger: ${usd(g.vault)}',
+          ),
+          action: L10n.t('Reintentar', 'Retry'),
           onAction: () => s.refreshGroupVault(g),
         ),
       );
