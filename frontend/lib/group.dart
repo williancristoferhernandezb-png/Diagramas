@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'backend_ui.dart';
+import 'l10n.dart';
 import 'solana_web.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -27,11 +28,14 @@ void showInvite(BuildContext context, Group g) {
     builder: (c) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ModalHeader(title: 'Invita a ${g.name}', subtitle: 'Comparte el QR o enlace: se unen y aportan en un toque, sin gas'),
+        ModalHeader(
+          title: L10n.t('Invita a ${g.name}', 'Invite to ${g.name}'),
+          subtitle: L10n.t('Comparte el QR o enlace: se unen y aportan en un toque, sin gas', 'Share QR or link: join and contribute in one tap, gasless'),
+        ),
         const SizedBox(height: 16),
         FakeQr(link, size: 172),
         const SizedBox(height: 14),
-        SelectableText('Código: ${g.code}', style: monoStyle.copyWith(fontSize: 18, letterSpacing: 3, fontWeight: FontWeight.w800)),
+        SelectableText(L10n.t('Código: ${g.code}', 'Code: ${g.code}'), style: monoStyle.copyWith(fontSize: 18, letterSpacing: 3, fontWeight: FontWeight.w800)),
         const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(12),
@@ -48,9 +52,12 @@ void showInvite(BuildContext context, Group g) {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Únete a ${g.name}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                    Text(L10n.t('Únete a ${g.name}', 'Join ${g.name}'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                     Text(
-                      'Aporte ${usd(g.quota, 0)} ${g.currency} · Rinde ${(g.apy * 100).toStringAsFixed(1)}% anual',
+                      L10n.t(
+                        'Aporte ${usd(g.quota, 0)} ${g.currency} · Rinde ${(g.apy * 100).toStringAsFixed(1)}% anual',
+                        'Share ${usd(g.quota, 0)} ${g.currency} · ${(g.apy * 100).toStringAsFixed(1)}% APY',
+                      ),
                       style: const TextStyle(color: textSecondary, fontSize: 12),
                     ),
                     SelectableText(link, style: const TextStyle(color: statusInfo, fontSize: 12)),
@@ -67,7 +74,10 @@ void showInvite(BuildContext context, Group g) {
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: const Color(0xFF25D366), foregroundColor: bgCanvas),
                 onPressed: () {
-                  final text = Uri.encodeComponent('Únete a ${g.name} en Pernil: $link (código ${g.code})');
+                  final text = Uri.encodeComponent(L10n.t(
+                    'Únete a ${g.name} en Pernil: $link (código ${g.code})',
+                    'Join ${g.name} on Pernil: $link (code ${g.code})',
+                  ));
                   SolanaWeb.openUrl('https://wa.me/?text=$text');
                 },
                 icon: const Icon(Icons.chat_rounded, size: 18),
@@ -79,10 +89,10 @@ void showInvite(BuildContext context, Group g) {
               child: OutlinedButton.icon(
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: link));
-                  snack(context, 'Enlace de invitación copiado');
+                  snack(context, L10n.t('Enlace de invitación copiado', 'Invite link copied'));
                 },
                 icon: const Icon(Icons.link_rounded, size: 18),
-                label: const Text('Copiar enlace'),
+                label: Text(L10n.t('Copiar enlace', 'Copy link')),
               ),
             ),
           ],
@@ -150,7 +160,7 @@ class _GroupScreenState extends State<GroupScreen> {
               ),
               const SizedBox(height: 1),
               Text(
-                g.settled != null ? '${g.code} · Liquidado' : '${g.code} · ${formatCountdown(g.date)} · ${g.protocol}',
+                g.settled != null ? L10n.t('${g.code} · Liquidado', '${g.code} · Settled') : '${g.code} · ${formatCountdown(g.date)} · ${g.protocol}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w500, letterSpacing: -0.05),
@@ -163,10 +173,10 @@ class _GroupScreenState extends State<GroupScreen> {
 
     final actions = <Widget>[
       if (g.settled == null)
-        IconButton(tooltip: 'Invitar amigos', onPressed: () => showInvite(context, g), icon: const Icon(Icons.person_add_alt_rounded)),
+        IconButton(tooltip: L10n.t('Invitar amigos', 'Invite friends'), onPressed: () => showInvite(context, g), icon: const Icon(Icons.person_add_alt_rounded)),
       if (g.live)
         IconButton(
-          tooltip: 'Actualizar bote',
+          tooltip: L10n.t('Actualizar bote', 'Refresh pot'),
           onPressed: () {
             s.refreshGroup(g);
             s.refreshGroupVault(g);
@@ -175,7 +185,7 @@ class _GroupScreenState extends State<GroupScreen> {
         ),
       if (g.settled == null && (!g.live || g.isCreator))
         PopupMenuButton<String>(
-          tooltip: g.live ? 'Opciones de devnet' : 'Simular demo',
+          tooltip: g.live ? L10n.t('Opciones de devnet', 'Devnet options') : L10n.t('Simular demo', 'Simulate demo'),
           onSelected: (v) {
             if (v == 'ff') s.fastForward(g, 30);
             if (v == 'pay') s.simulateFriendsPay(g);
@@ -202,32 +212,32 @@ class _GroupScreenState extends State<GroupScreen> {
             ),
           ),
           itemBuilder: (_) => [
-            const PopupMenuItem(
+            PopupMenuItem(
               value: 'ff',
               child: ListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.fast_forward_rounded),
-                title: Text('Simular +30 días de yield'),
+                leading: const Icon(Icons.fast_forward_rounded),
+                title: Text(L10n.t('Simular +30 días de yield', 'Simulate +30d yield')),
               ),
             ),
             if (!g.live) ...[
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'pay',
                 child: ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.groups_rounded),
-                  title: Text('Simular aportes de todos'),
+                  leading: const Icon(Icons.groups_rounded),
+                  title: Text(L10n.t('Simular aportes de todos', 'Simulate all deposits')),
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'more',
                 child: ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.person_add_rounded),
-                  title: Text('Invitar más contactos'),
+                  leading: const Icon(Icons.person_add_rounded),
+                  title: Text(L10n.t('Invitar más contactos', 'Invite more contacts')),
                 ),
               ),
             ],
@@ -268,9 +278,9 @@ class _GroupScreenState extends State<GroupScreen> {
                       ),
                       child: Row(
                         children: [
-                          _desktopSeg(0, 'Votaciones', pendingVotes),
-                          _desktopSeg(1, 'Gastos y reembolsos', pendingExp),
-                          _desktopSeg(2, 'Check-in y cierre', checkInAlert),
+                          _desktopSeg(0, L10n.t('Votaciones', 'Votes'), pendingVotes),
+                          _desktopSeg(1, L10n.t('Gastos y reembolsos', 'Expenses & refunds'), pendingExp),
+                          _desktopSeg(2, L10n.t('Check-in y cierre', 'Check-in & close'), checkInAlert),
                         ],
                       ),
                     ),
@@ -323,10 +333,10 @@ class _GroupScreenState extends State<GroupScreen> {
                 labelColor: textPrimary,
                 unselectedLabelColor: textSecondary,
                 tabs: [
-                  const Tab(text: 'Bote'),
-                  Tab(child: CountLabel('Votar', pendingVotes)),
-                  Tab(child: CountLabel('Gastos', pendingExp)),
-                  Tab(child: CountLabel('Cierre', checkInAlert)),
+                  Tab(text: L10n.t('Bote', 'Pot')),
+                  Tab(child: CountLabel(L10n.t('Votar', 'Votes'), pendingVotes)),
+                  Tab(child: CountLabel(L10n.t('Gastos', 'Expenses'), pendingExp)),
+                  Tab(child: CountLabel(L10n.t('Cierre', 'Close'), checkInAlert)),
                 ],
               ),
             ),
@@ -369,7 +379,7 @@ class _GroupScreenState extends State<GroupScreen> {
   void _inviteMore(BuildContext context, Group g) {
     final s = Store.of(context);
     final avail = AppStore.contacts.where((c) => !g.members.any((m) => m.name == c)).toList();
-    if (avail.isEmpty) return snack(context, 'Ya invitaste a todos tus contactos');
+    if (avail.isEmpty) return snack(context, L10n.t('Ya invitaste a todos tus contactos', 'All your contacts are already invited'));
     final sel = <String>{};
     showAdaptiveModal(
       context,
@@ -378,7 +388,7 @@ class _GroupScreenState extends State<GroupScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const ModalHeader(title: 'Invitar contactos', subtitle: 'Se unirán al bote para votar y aportar'),
+            ModalHeader(title: L10n.t('Invitar contactos', 'Invite contacts'), subtitle: L10n.t('Se unirán al bote para votar y aportar', 'They will join the pot to vote and contribute')),
             const SizedBox(height: 12),
             for (final a in avail)
               CheckboxListTile(
@@ -398,7 +408,7 @@ class _GroupScreenState extends State<GroupScreen> {
                         s.inviteMore(g, sel.toList());
                         Navigator.pop(c);
                       },
-                child: Text('Invitar (${sel.length})'),
+                child: Text(L10n.t('Invitar (${sel.length})', 'Invite (${sel.length})')),
               ),
             ),
           ],
@@ -452,7 +462,7 @@ class PotTab extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text(g.settled != null ? 'TOTAL REPARTIDO' : 'TOTAL EN EL BOTE', style: overlineStyle)),
+                      Expanded(child: Text(g.settled != null ? L10n.t('TOTAL REPARTIDO', 'TOTAL DISTRIBUTED') : L10n.t('TOTAL EN EL BOTE', 'TOTAL IN POT'), style: overlineStyle)),
                       _ProtocolPill(
                         protocol: g.protocol,
                         apy: g.apy,
@@ -507,7 +517,10 @@ class PotTab extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          '~${usd(dailyRate)}/día · Est. cierre +${usd(estEventYield)}',
+                          L10n.t(
+                            '~${usd(dailyRate)}/día · Est. cierre +${usd(estEventYield)}',
+                            '~${usd(dailyRate)}/day · Est. close +${usd(estEventYield)}',
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: tabularStyle.copyWith(color: textSecondary, fontSize: 12),
@@ -520,17 +533,20 @@ class PotTab extends StatelessWidget {
                     spacing: 14,
                     runSpacing: 6,
                     children: [
-                      _LegendDot(color: textPrimary, label: 'Capital ${usd(g.deposits, 0)}'),
+                      _LegendDot(color: textPrimary, label: L10n.t('Capital ${usd(g.deposits, 0)}', 'Principal ${usd(g.deposits, 0)}')),
                       _LegendDot(color: yieldMint, label: 'Yield +${usd(g.yieldEarned)}'),
-                      _LegendDot(color: statusWarn, label: 'Retenciones +${usd(g.penalties, 0)}'),
-                      if (g.spent > 0) _LegendDot(color: statusDanger, label: 'Gastos -${usd(g.spent, 0)}'),
+                      _LegendDot(color: statusWarn, label: L10n.t('Retenciones +${usd(g.penalties, 0)}', 'Penalties +${usd(g.penalties, 0)}')),
+                      if (g.spent > 0) _LegendDot(color: statusDanger, label: L10n.t('Gastos -${usd(g.spent, 0)}', 'Expenses -${usd(g.spent, 0)}')),
                     ],
                   ),
                   const SizedBox(height: 14),
                   GradientProgress(value: g.members.isEmpty ? 0 : g.committed / g.members.length),
                   const SizedBox(height: 8),
                   Text(
-                    '${g.committed} de ${g.members.length} cuotas de ${usd(g.quota, 0)} · ${days > 0 ? 'faltan $days días' : formatCountdown(g.date)}',
+                    L10n.t(
+                      '${g.committed} de ${g.members.length} cuotas de ${usd(g.quota, 0)} · ${days > 0 ? 'faltan $days días' : formatCountdown(g.date)}',
+                      '${g.committed} of ${g.members.length} shares of ${usd(g.quota, 0)} · ${days > 0 ? '$days days left' : formatCountdown(g.date)}',
+                    ),
                     style: const TextStyle(color: textSecondary, fontSize: 12),
                   ),
                   // Botón "Ver Vault en Explorer" en botes conectados
@@ -542,7 +558,7 @@ class PotTab extends StatelessWidget {
                         style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
                         onPressed: () => _showVaultInfo(context, g),
                         icon: const SolanaMark(size: 14),
-                        label: const Text('Ver vault en Solana Explorer', style: TextStyle(fontSize: 13.5)),
+                        label: Text(L10n.t('Ver vault en Solana Explorer', 'View vault on Solana Explorer'), style: const TextStyle(fontSize: 13.5)),
                       ),
                     ),
                   ],
@@ -577,10 +593,10 @@ class PotTab extends StatelessWidget {
                       children: [
                         Row(
                           children: [
-                            const Expanded(
+                            Expanded(
                               child: Text(
-                                'Escudo anti-cancelación',
-                                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, letterSpacing: -0.2),
+                                L10n.t('Escudo anti-cancelación', 'Anti-cancel shield'),
+                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, letterSpacing: -0.2),
                               ),
                             ),
                             Pill('${(g.penalty * 100).round()}%', g.penalties > 0 ? yieldMint : statusWarn),
@@ -589,10 +605,10 @@ class PotTab extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text(
                           g.penalty == 0
-                              ? 'Este bote no tiene retención por cancelación.'
+                              ? L10n.t('Este bote no tiene retención por cancelación.', 'This pot has no cancellation fee.')
                               : g.penalties > 0
-                              ? 'Ya hay +${usd(g.penalties)} retenidos sumando al bote de los asistentes.'
-                              : 'Si alguien cancela, deja ${usd(penaltyAmt)} en el bote y cada asistente recibe ${usd(bonusPerAtt)} extra.',
+                              ? L10n.t('Ya hay +${usd(g.penalties)} retenidos sumando al bote de los asistentes.', '+${usd(g.penalties)} in fees already added to attendees\' pot.')
+                              : L10n.t('Si alguien cancela, deja ${usd(penaltyAmt)} en el bote y cada asistente recibe ${usd(bonusPerAtt)} extra.', 'If someone cancels, ${usd(penaltyAmt)} stays in the pot (+${usd(bonusPerAtt)} per attendee).'),
                           style: const TextStyle(color: textSecondary, fontSize: 12.5, height: 1.35),
                         ),
                       ],
@@ -608,9 +624,9 @@ class PotTab extends StatelessWidget {
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.celebration_rounded, color: yieldMint),
-                  title: const Text('Bote liquidado', style: TextStyle(fontWeight: FontWeight.w700)),
+                  title: Text(L10n.t('Bote liquidado', 'Pot settled'), style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text(
-                    'Se repartieron ${usd(g.settled!.perAttendee)} USDC por asistente · Gas \$0',
+                    L10n.t('Se repartieron ${usd(g.settled!.perAttendee)} USDC por asistente · Gas \$0', '${usd(g.settled!.perAttendee)} USDC distributed per attendee · \$0 gas'),
                     style: const TextStyle(color: textSecondary, fontSize: 12.5),
                   ),
                 ),
@@ -619,31 +635,33 @@ class PotTab extends StatelessWidget {
               FilledButton.icon(
                 onPressed: () => _depositSheet(context, g),
                 icon: const Icon(Icons.bolt_rounded),
-                label: Text('Aportar mi cuota · ${usd(g.quota, 0)} USDC'),
+                label: Text(L10n.t('Aportar mi cuota · ${usd(g.quota, 0)} USDC', 'Deposit my share · ${usd(g.quota, 0)} USDC')),
               )
             else if (g.settled == null && mine == MStatus.paid)
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.verified_rounded, color: yieldMint),
-                  title: const Text('Aporte asegurado', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
+                  title: Text(L10n.t('Aporte asegurado', 'Share locked'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
                   subtitle: Text(
-                    g.penalty > 0 ? 'Si cancelas, ${usd(penaltyAmt)} pasan al bote del grupo' : 'Sin retención por cancelación',
+                    g.penalty > 0
+                        ? L10n.t('Si cancelas, ${usd(penaltyAmt)} pasan al bote del grupo', 'If you cancel, ${usd(penaltyAmt)} goes to the group pot')
+                        : L10n.t('Sin retención por cancelación', 'No cancellation fee'),
                     style: const TextStyle(color: textSecondary, fontSize: 12.5),
                   ),
                   trailing: TextButton(
                     onPressed: () => _confirmCancel(context, g, AppStore.me),
-                    child: const Text('Cancelar', style: TextStyle(color: statusDanger)),
+                    child: Text(L10n.t('Cancelar', 'Cancel'), style: const TextStyle(color: statusDanger)),
                   ),
                 ),
               )
             else if (g.settled == null && mine == MStatus.attended)
-              const Card(
+              Card(
                 child: ListTile(
-                  leading: Icon(Icons.check_circle_rounded, color: statusInfo),
-                  title: Text('Asistencia confirmada', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
+                  leading: const Icon(Icons.check_circle_rounded, color: statusInfo),
+                  title: Text(L10n.t('Asistencia confirmada', 'Attendance confirmed'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
                   subtitle: Text(
-                    'Tu cuota + rendimientos están listos para el reparto en Cierre.',
-                    style: TextStyle(color: textSecondary, fontSize: 12.5),
+                    L10n.t('Tu cuota + rendimientos están listos para el reparto en Cierre.', 'Your share + yield are ready for distribution in Close.'),
+                    style: const TextStyle(color: textSecondary, fontSize: 12.5),
                   ),
                 ),
               ),
@@ -652,7 +670,7 @@ class PotTab extends StatelessWidget {
             // Integrantes Header + Demo quick bar
             Row(
               children: [
-                const Text('Integrantes', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                Text(L10n.t('Integrantes', 'Members'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -666,7 +684,7 @@ class PotTab extends StatelessWidget {
                   TextButton(
                     style: TextButton.styleFrom(minimumSize: const Size(0, 32), padding: const EdgeInsets.symmetric(horizontal: 8)),
                     onPressed: () => s.simulateFriendsPay(g),
-                    child: const Text('Todos aportan', style: TextStyle(color: accentPrimary, fontSize: 12)),
+                    child: Text(L10n.t('Todos aportan', 'All deposit'), style: const TextStyle(color: accentPrimary, fontSize: 12)),
                   ),
               ],
             ),
@@ -697,16 +715,16 @@ class PotTab extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                m.id == AppStore.me ? '${m.name} (tú)' : m.name,
+                                m.id == AppStore.me ? L10n.t('${m.name} (tú)', '${m.name} (you)') : m.name,
                                 style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 switch (m.status) {
-                                  MStatus.invited => 'Pendiente de aportar',
-                                  MStatus.paid => 'Aportó · rindiendo',
-                                  MStatus.flaked => 'Canceló · su retención va al bote',
-                                  MStatus.attended => 'Llegó',
+                                  MStatus.invited => L10n.t('Pendiente de aportar', 'Pending deposit'),
+                                  MStatus.paid => L10n.t('Aportó · rindiendo', 'Deposited · earning'),
+                                  MStatus.flaked => L10n.t('Canceló · su retención va al bote', 'Cancelled · fee in pot'),
+                                  MStatus.attended => L10n.t('Llegó', 'Checked in'),
                                 },
                                 style: TextStyle(
                                   color: switch (m.status) {
@@ -741,7 +759,7 @@ class PotTab extends StatelessWidget {
                         if (m.id != AppStore.me && m.status == MStatus.paid && g.settled == null && (!g.live || (g.isCreator && g.checkInOpen))) ...[
                           const SizedBox(width: 4),
                           IconButton(
-                            tooltip: g.live ? 'Marcar ausencia' : 'Simular cancelación',
+                            tooltip: g.live ? L10n.t('Marcar ausencia', 'Mark absent') : L10n.t('Simular cancelación', 'Simulate cancel'),
                             icon: const Icon(Icons.person_off_outlined, size: 18, color: textMuted),
                             onPressed: () => _confirmCancel(context, g, m.id),
                           ),
@@ -756,7 +774,7 @@ class PotTab extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: () => s.fastForward(g, 30),
                 icon: const Icon(Icons.fast_forward_rounded, size: 18),
-                label: const Text('Simular +30 días de rendimiento'),
+                label: Text(L10n.t('Simular +30 días de rendimiento', 'Simulate +30d yield')),
               ),
           ],
         ),
@@ -771,11 +789,14 @@ class PotTab extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const ModalHeader(title: 'Estrategia de rendimiento', subtitle: 'El bote invierte los USDC automáticamente en Solana'),
+          ModalHeader(
+            title: L10n.t('Estrategia de rendimiento', 'Yield strategy'),
+            subtitle: L10n.t('El bote invierte los USDC automáticamente en Solana', 'The pot auto-invests USDC on Solana'),
+          ),
           const SizedBox(height: 14),
           for (final (name, apy, desc) in [
-            ('Lulo', '6.5% anual', 'Agregador de liquidez conservador · liquidez instantánea'),
-            ('Kamino', '7.8% anual', 'Bóveda automatizada en USDC · mayor rendimiento'),
+            ('Lulo', L10n.t('6.5% anual', '6.5% APY'), L10n.t('Agregador de liquidez conservador · liquidez instantánea', 'Conservative liquidity aggregator · instant liquidity')),
+            ('Kamino', L10n.t('7.8% anual', '7.8% APY'), L10n.t('Bóveda automatizada en USDC · mayor rendimiento', 'Automated USDC vault · higher yield')),
           ])
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -851,7 +872,7 @@ class _ProtocolPill extends StatelessWidget {
                   decoration: const BoxDecoration(color: yieldMint, shape: BoxShape.circle),
                 ),
               Text(
-                '$protocol · ${(apy * 100).toStringAsFixed(1)}% anual',
+                L10n.t('$protocol · ${(apy * 100).toStringAsFixed(1)}% anual', '$protocol · ${(apy * 100).toStringAsFixed(1)}% APY'),
                 style: tabularStyle.copyWith(color: yieldMint, fontSize: 11.5, fontWeight: FontWeight.w600),
               ),
               if (onTap != null) ...[const SizedBox(width: 3), const Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: textSecondary)],
@@ -922,12 +943,12 @@ void _depositSheet(BuildContext context, Group g) {
           if (ok) {
             stopPoll();
             Navigator.pop(c);
-            if (context.mounted) snack(context, 'Aporte confirmado en Solana · ya rinde en ${g.protocol}');
+            if (context.mounted) snack(context, L10n.t('Aporte confirmado en Solana · ya rinde en ${g.protocol}', 'Deposit confirmed on Solana · earning in ${g.protocol}'));
             return;
           }
           if (manual) {
             set(() => checkingPay = false);
-            if (context.mounted) snack(context, 'Aún no vemos el pago en la red. Si ya pagaste, espera unos segundos.');
+            if (context.mounted) snack(context, L10n.t('Aún no vemos el pago en la red. Si ya pagaste, espera unos segundos.', 'Payment not seen on-chain yet. Wait a few seconds if you already paid.'));
           }
         }
 
@@ -966,8 +987,8 @@ void _depositSheet(BuildContext context, Group g) {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ModalHeader(
-              title: 'Aportar ${isUSDC ? '${usd(g.quota, 0)} USDC' : '${solCost.toStringAsFixed(4)} SOL'}',
-              subtitle: 'Para ${g.name} · invierte en ${g.protocol}',
+              title: L10n.t('Aportar ${isUSDC ? '${usd(g.quota, 0)} USDC' : '${solCost.toStringAsFixed(4)} SOL'}', 'Deposit ${isUSDC ? '${usd(g.quota, 0)} USDC' : '${solCost.toStringAsFixed(4)} SOL'}'),
+              subtitle: L10n.t('Para ${g.name} · invierte en ${g.protocol}', 'For ${g.name} · invested in ${g.protocol}'),
             ),
             const SizedBox(height: 14),
             Container(
@@ -986,7 +1007,10 @@ void _depositSheet(BuildContext context, Group g) {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Si asistes: recuperas tu cuota + ~${usd(estYield)} de rendimiento + retenciones',
+                          L10n.t(
+                            'Si asistes: recuperas tu cuota + ~${usd(estYield)} de rendimiento + retenciones',
+                            'If you attend: get your share + ~${usd(estYield)} yield + fees',
+                          ),
                           style: const TextStyle(fontSize: 12.5, color: textPrimary),
                         ),
                       ),
@@ -999,7 +1023,10 @@ void _depositSheet(BuildContext context, Group g) {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Si cancelas: ${usd(g.quota * (1 - g.penalty))} vuelven a ti · ${usd(g.quota * g.penalty)} van al grupo',
+                          L10n.t(
+                            'Si cancelas: ${usd(g.quota * (1 - g.penalty))} vuelven a ti · ${usd(g.quota * g.penalty)} van al grupo',
+                            'If you cancel: ${usd(g.quota * (1 - g.penalty))} back to you · ${usd(g.quota * g.penalty)} to pot',
+                          ),
                           style: const TextStyle(fontSize: 12.5, color: textSecondary),
                         ),
                       ),
@@ -1014,18 +1041,18 @@ void _depositSheet(BuildContext context, Group g) {
                 if (s.walletConnected)
                   (
                     0,
-                    'Wallet conectada (${s.walletProvider ?? 'Wallet'})',
-                    '${isUSDC ? '${usd(s.usdcBalance)} disp.' : '${s.solBalance.toStringAsFixed(4)} SOL'} · $walletPreview',
+                    L10n.t('Wallet conectada (${s.walletProvider ?? 'Wallet'})', 'Connected wallet (${s.walletProvider ?? 'Wallet'})'),
+                    '${isUSDC ? L10n.t('${usd(s.usdcBalance)} disp.', '${usd(s.usdcBalance)} avail.') : '${s.solBalance.toStringAsFixed(4)} SOL'} · $walletPreview',
                     Icons.account_balance_wallet_rounded,
                   )
                 else
                   (
                     0,
-                    'Saldo Pernil',
-                    'Disponible ${usd(s.usdcBalance)} · ${s.solBalance.toStringAsFixed(3)} SOL',
+                    L10n.t('Saldo Pernil', 'Pernil balance'),
+                    L10n.t('Disponible ${usd(s.usdcBalance)} · ${s.solBalance.toStringAsFixed(3)} SOL', 'Available ${usd(s.usdcBalance)} · ${s.solBalance.toStringAsFixed(3)} SOL'),
                     Icons.account_balance_wallet_outlined,
                   ),
-                (1, 'Enlace de cobro (Solana Pay QR)', 'Paga desde Phantom, Solflare u otra app', Icons.qr_code_rounded),
+                (1, L10n.t('Enlace de cobro (Solana Pay QR)', 'Payment link (Solana Pay QR)'), L10n.t('Paga desde Phantom, Solflare u otra app', 'Pay from Phantom, Solflare or other app'), Icons.qr_code_rounded),
               ])
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -1075,8 +1102,8 @@ void _depositSheet(BuildContext context, Group g) {
                       Expanded(
                         child: Text(
                           walletShortGas
-                              ? 'Necesitas un poco de SOL para firmar la transacción.'
-                              : 'Saldo insuficiente en Devnet para cubrir la cuota.',
+                              ? L10n.t('Necesitas un poco de SOL para firmar la transacción.', 'You need a little SOL to sign the transaction.')
+                              : L10n.t('Saldo insuficiente en Devnet para cubrir la cuota.', 'Insufficient Devnet balance for this share.'),
                           style: const TextStyle(color: statusWarn, fontSize: 12),
                         ),
                       ),
@@ -1094,7 +1121,7 @@ void _depositSheet(BuildContext context, Group g) {
                                 });
                               },
                         child: Text(
-                          toppingUp ? 'Enviando…' : '+ Faucet ${walletShortGas ? 'SOL' : g.currency}',
+                          toppingUp ? L10n.t('Enviando…', 'Sending…') : '+ Faucet ${walletShortGas ? 'SOL' : g.currency}',
                           style: const TextStyle(color: yieldMint, fontSize: 12),
                         ),
                       ),
@@ -1116,7 +1143,7 @@ void _depositSheet(BuildContext context, Group g) {
                   ),
                   Center(
                     child: Text(
-                      'Escanea para pagar ${payDisplay ?? ''} · verificando automáticamente…',
+                      L10n.t('Escanea para pagar ${payDisplay ?? ''} · verificando automáticamente…', 'Scan to pay ${payDisplay ?? ''} · auto-checking…'),
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: textSecondary, fontSize: 12),
                     ),
@@ -1128,10 +1155,10 @@ void _depositSheet(BuildContext context, Group g) {
                         child: OutlinedButton.icon(
                           onPressed: () {
                             Clipboard.setData(ClipboardData(text: payUrl!));
-                            snack(context, 'Enlace Solana Pay copiado');
+                            snack(context, L10n.t('Enlace Solana Pay copiado', 'Solana Pay link copied'));
                           },
                           icon: const Icon(Icons.copy_rounded, size: 16),
-                          label: const Text('Copiar enlace'),
+                          label: Text(L10n.t('Copiar enlace', 'Copy link')),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -1139,7 +1166,7 @@ void _depositSheet(BuildContext context, Group g) {
                         child: OutlinedButton.icon(
                           onPressed: () => SolanaWeb.openDeepLink(payUrl!),
                           icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                          label: const Text('Abrir wallet'),
+                          label: Text(L10n.t('Abrir wallet', 'Open wallet')),
                         ),
                       ),
                     ],
@@ -1148,9 +1175,9 @@ void _depositSheet(BuildContext context, Group g) {
               ],
             ] else ...[
               for (final (i, title, sub, icon) in [
-                (0, 'Saldo Pernil', 'Disponible ${usd(s.balance)}', Icons.account_balance_wallet_outlined),
-                (1, 'Otra wallet (QR)', 'Desde Phantom, Solflare u otra app', Icons.qr_code_rounded),
-                (2, 'Tarjeta de débito o crédito', 'Paga directo y deposita en USDC', Icons.credit_card_rounded),
+                (0, L10n.t('Saldo Pernil', 'Pernil balance'), L10n.t('Disponible ${usd(s.balance)}', 'Available ${usd(s.balance)}'), Icons.account_balance_wallet_outlined),
+                (1, L10n.t('Otra wallet (QR)', 'Other wallet (QR)'), L10n.t('Desde Phantom, Solflare u otra app', 'From Phantom, Solflare or other app'), Icons.qr_code_rounded),
+                (2, L10n.t('Tarjeta de débito o crédito', 'Debit or credit card'), L10n.t('Paga directo y deposita en USDC', 'Pay directly and deposit in USDC'), Icons.credit_card_rounded),
               ])
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -1195,15 +1222,15 @@ void _depositSheet(BuildContext context, Group g) {
                   decoration: BoxDecoration(color: statusWarn.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
                   child: Row(
                     children: [
-                      const Expanded(
-                        child: Text('Saldo insuficiente para cubrir la cuota.', style: TextStyle(color: statusWarn, fontSize: 12)),
+                      Expanded(
+                        child: Text(L10n.t('Saldo insuficiente para cubrir la cuota.', 'Insufficient balance for this share.'), style: const TextStyle(color: statusWarn, fontSize: 12)),
                       ),
                       TextButton(
                         onPressed: () {
                           s.addFunds(g.quota);
                           set(() {});
                         },
-                        child: Text('+ Recargar ${usd(g.quota, 0)}', style: const TextStyle(color: yieldMint, fontSize: 12)),
+                        child: Text(L10n.t('+ Recargar ${usd(g.quota, 0)}', '+ Top up ${usd(g.quota, 0)}'), style: const TextStyle(color: yieldMint, fontSize: 12)),
                       ),
                     ],
                   ),
@@ -1216,10 +1243,10 @@ void _depositSheet(BuildContext context, Group g) {
             const SizedBox(height: 10),
             Row(
               children: [
-                Text(live ? 'Red: Solana Devnet' : 'Red: Solana', style: const TextStyle(color: textMuted, fontSize: 12)),
+                Text(live ? L10n.t('Red: Solana Devnet', 'Network: Solana Devnet') : L10n.t('Red: Solana', 'Network: Solana'), style: const TextStyle(color: textMuted, fontSize: 12)),
                 const Spacer(),
                 Text(
-                  live ? (s.walletConnected ? 'Gas: ~0.000005 SOL' : 'Comisión cubierta por Pernil') : 'Sin frases semilla · Gas \$0',
+                  live ? (s.walletConnected ? 'Gas: ~0.000005 SOL' : L10n.t('Comisión cubierta por Pernil', 'Fee covered by Pernil')) : L10n.t('Sin frases semilla · Gas \$0', 'No seed phrases · \$0 gas'),
                   style: const TextStyle(color: textSecondary, fontSize: 12),
                 ),
               ],
@@ -1232,7 +1259,7 @@ void _depositSheet(BuildContext context, Group g) {
                   icon: checkingPay
                       ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
                       : const Icon(Icons.verified_rounded, size: 19),
-                  label: Text(checkingPay ? 'Verificando en Solana…' : 'Ya pagué · Verificar'),
+                  label: Text(checkingPay ? L10n.t('Verificando en Solana…', 'Checking on Solana…') : L10n.t('Ya pagué · Verificar', 'I paid · Verify')),
                   onPressed: payRef == null || checkingPay ? null : () => checkLinkNow(manual: true),
                 ),
               )
@@ -1250,12 +1277,12 @@ void _depositSheet(BuildContext context, Group g) {
                   ),
                   label: Text(
                     sending
-                        ? 'Procesando en Solana…'
+                        ? L10n.t('Procesando en Solana…', 'Processing on Solana…')
                         : (live
                               ? (s.walletConnected
-                                    ? 'Firmar y aportar con ${s.walletProvider ?? "Wallet"}'
-                                    : 'Aportar ${isUSDC ? '${usd(g.quota, 0)} USDC' : '${solCost.toStringAsFixed(4)} SOL'}')
-                              : (s.faceIdPay ? 'Confirmar ${usd(g.quota, 0)} con biometría' : 'Confirmar aporte · ${usd(g.quota, 0)}')),
+                                    ? L10n.t('Firmar y aportar con ${s.walletProvider ?? "Wallet"}', 'Sign & deposit with ${s.walletProvider ?? "Wallet"}')
+                                    : L10n.t('Aportar ${isUSDC ? '${usd(g.quota, 0)} USDC' : '${solCost.toStringAsFixed(4)} SOL'}', 'Deposit ${isUSDC ? '${usd(g.quota, 0)} USDC' : '${solCost.toStringAsFixed(4)} SOL'}'))
+                              : (s.faceIdPay ? L10n.t('Confirmar ${usd(g.quota, 0)} con biometría', 'Confirm ${usd(g.quota, 0)} with biometrics') : L10n.t('Confirmar aporte · ${usd(g.quota, 0)}', 'Confirm deposit · ${usd(g.quota, 0)}'))),
                   ),
                   onPressed: sending || (method == 0 && short)
                       ? null
@@ -1269,7 +1296,7 @@ void _depositSheet(BuildContext context, Group g) {
                             if (!c.mounted) return;
                             if (err == null) {
                               Navigator.pop(c);
-                              if (context.mounted) snack(context, 'Aporte confirmado en Solana · ya rinde en ${g.protocol}');
+                              if (context.mounted) snack(context, L10n.t('Aporte confirmado en Solana · ya rinde en ${g.protocol}', 'Deposit confirmed on Solana · earning in ${g.protocol}'));
                             } else {
                               set(() {
                                 sending = false;
@@ -1278,11 +1305,11 @@ void _depositSheet(BuildContext context, Group g) {
                             }
                             return;
                           }
-                          if (s.faceIdPay && !await biometric(c, 'Aportar ${usd(g.quota, 0)} USDC al bote')) return;
+                          if (s.faceIdPay && !await biometric(c, L10n.t('Aportar ${usd(g.quota, 0)} USDC al bote', 'Deposit ${usd(g.quota, 0)} USDC to pot'))) return;
                           if (method != 0) s.addFunds(g.quota);
                           s.deposit(g);
                           if (c.mounted) Navigator.pop(c);
-                          if (context.mounted) snack(context, 'Aporte confirmado. Ya está rindiendo en ${g.protocol}.');
+                          if (context.mounted) snack(context, L10n.t('Aporte confirmado. Ya está rindiendo en ${g.protocol}.', 'Deposit confirmed. Earning in ${g.protocol}.'));
                         },
                 ),
               ),
@@ -1310,11 +1337,11 @@ void _showVaultInfo(BuildContext context, Group g) {
           final explorerUrl = 'https://explorer.solana.com/address/$address?cluster=devnet';
 
           return AlertDialog(
-            title: const Row(
+            title: Row(
               children: [
-                Icon(Icons.account_balance_rounded, color: accentPrimary, size: 22),
-                SizedBox(width: 8),
-                Text('Bóveda del bote', style: TextStyle(fontSize: 17)),
+                const Icon(Icons.account_balance_rounded, color: accentPrimary, size: 22),
+                const SizedBox(width: 8),
+                Text(L10n.t('Bóveda del bote', 'Pot vault'), style: const TextStyle(fontSize: 17)),
               ],
             ),
             content: SizedBox(
@@ -1344,8 +1371,8 @@ void _showVaultInfo(BuildContext context, Group g) {
                               Expanded(
                                 child: Text(
                                   hasError
-                                      ? 'No se pudo consultar la red ahora'
-                                      : (ready ? 'Bóveda activa en Solana Devnet' : 'Bóveda lista (se activa en el primer pago)'),
+                                      ? L10n.t('No se pudo consultar la red ahora', 'Could not query network right now')
+                                      : (ready ? L10n.t('Bóveda activa en Solana Devnet', 'Vault active on Solana Devnet') : L10n.t('Bóveda lista (se activa en el primer pago)', 'Vault ready (activates on first deposit)')),
                                   style: TextStyle(
                                     color: hasError ? statusWarn : yieldMint,
                                     fontSize: 13,
@@ -1357,15 +1384,15 @@ void _showVaultInfo(BuildContext context, Group g) {
                           ),
                         ),
                         const SizedBox(height: 14),
-                        const Text(
-                          'Dirección en Solana',
-                          style: TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600),
+                        Text(
+                          L10n.t('Dirección en Solana', 'Solana address'),
+                          style: const TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 4),
                         GestureDetector(
                           onTap: () {
                             Clipboard.setData(ClipboardData(text: address));
-                            snack(context, 'Dirección copiada');
+                            snack(context, L10n.t('Dirección copiada', 'Address copied'));
                           },
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -1382,9 +1409,9 @@ void _showVaultInfo(BuildContext context, Group g) {
                           ),
                         ),
                         const SizedBox(height: 14),
-                        const Text(
-                          'Balance on-chain del bote',
-                          style: TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600),
+                        Text(
+                          L10n.t('Balance on-chain del bote', 'On-chain pot balance'),
+                          style: const TextStyle(color: textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -1395,12 +1422,12 @@ void _showVaultInfo(BuildContext context, Group g) {
                     ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cerrar')),
+              TextButton(onPressed: () => Navigator.pop(c), child: Text(L10n.t('Cerrar', 'Close'))),
               if (address != '...')
                 FilledButton.icon(
                   onPressed: () => SolanaWeb.openUrl(explorerUrl),
                   icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                  label: const Text('Ver en Solana Explorer'),
+                  label: Text(L10n.t('Ver en Solana Explorer', 'View on Solana Explorer')),
                 ),
             ],
           );
@@ -1427,16 +1454,20 @@ void _confirmCancel(BuildContext context, Group g, String uid) {
         builder: (ctx, set) => AlertDialog(
           title: Text(
             self
-                ? '¿Cancelar tu asistencia?'
-                : (g.live ? 'Marcar ausencia de ${m.name}' : 'Simular: ${m.name} cancela'),
+                ? L10n.t('¿Cancelar tu asistencia?', 'Cancel your attendance?')
+                : (g.live ? L10n.t('Marcar ausencia de ${m.name}', 'Mark ${m.name} absent') : L10n.t('Simular: ${m.name} cancela', 'Simulate: ${m.name} cancels')),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Retención: ${usd(penaltyAmount)} pasan al bote de quienes sí asisten.\n'
-                'Devolución: ${usd(refundAmount)} ${self ? 'vuelven a tu saldo' : 'vuelven a ${m.name}'}.',
+                L10n.t(
+                  'Retención: ${usd(penaltyAmount)} pasan al bote de quienes sí asisten.\n'
+                  'Devolución: ${usd(refundAmount)} ${self ? 'vuelven a tu saldo' : 'vuelven a ${m.name}'}.',
+                  'Fee: ${usd(penaltyAmount)} stays in the pot for attendees.\n'
+                  'Refund: ${usd(refundAmount)} ${self ? 'returns to your balance' : 'returns to ${m.name}'}.',
+                ),
               ),
               if (g.live) ...[
                 const SizedBox(height: 12),
@@ -1454,8 +1485,8 @@ void _confirmCancel(BuildContext context, Group g, String uid) {
                       Expanded(
                         child: Text(
                           isUSDC
-                              ? 'Se devolverán ${refundAmount.toStringAsFixed(2)} USDC desde la bóveda del bote.'
-                              : 'Se devolverán ${solRefund.toStringAsFixed(4)} SOL desde la bóveda del bote.',
+                              ? L10n.t('Se devolverán ${refundAmount.toStringAsFixed(2)} USDC desde la bóveda del bote.', '${refundAmount.toStringAsFixed(2)} USDC will be refunded from the pot vault.')
+                              : L10n.t('Se devolverán ${solRefund.toStringAsFixed(4)} SOL desde la bóveda del bote.', '${solRefund.toStringAsFixed(4)} SOL will be refunded from the pot vault.'),
                           style: const TextStyle(fontSize: 12.5, color: yieldMint),
                         ),
                       ),
@@ -1465,18 +1496,18 @@ void _confirmCancel(BuildContext context, Group g, String uid) {
               ],
               if (processing) ...[
                 const SizedBox(height: 12),
-                const Row(
+                Row(
                   children: [
-                    SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                    SizedBox(width: 8),
-                    Text('Procesando reembolso en Solana...', style: TextStyle(fontSize: 12.5, color: textSecondary)),
+                    const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                    const SizedBox(width: 8),
+                    Text(L10n.t('Procesando reembolso en Solana...', 'Processing refund on Solana...'), style: const TextStyle(fontSize: 12.5, color: textSecondary)),
                   ],
                 ),
               ],
             ],
           ),
           actions: [
-            TextButton(onPressed: processing ? null : () => Navigator.pop(c), child: const Text('Volver')),
+            TextButton(onPressed: processing ? null : () => Navigator.pop(c), child: Text(L10n.t('Volver', 'Back'))),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: statusDanger, foregroundColor: Colors.white),
               onPressed: processing
@@ -1492,7 +1523,7 @@ void _confirmCancel(BuildContext context, Group g, String uid) {
                             snack(context, err);
                           } else {
                             final amountLabel = isUSDC ? '${refundAmount.toStringAsFixed(2)} USDC' : '${solRefund.toStringAsFixed(4)} SOL';
-                            snack(context, 'Cancelación confirmada · Reembolso de $amountLabel enviado');
+                            snack(context, L10n.t('Cancelación confirmada · Reembolso de $amountLabel enviado', 'Cancellation confirmed · $amountLabel refund sent'));
                           }
                         }
                       } else {
@@ -1501,7 +1532,7 @@ void _confirmCancel(BuildContext context, Group g, String uid) {
                         if (err != null && context.mounted) snack(context, err);
                       }
                     },
-              child: Text(processing ? 'Procesando...' : 'Cancelar asistencia'),
+              child: Text(processing ? L10n.t('Procesando...', 'Processing...') : L10n.t('Cancelar asistencia', 'Cancel attendance')),
             ),
           ],
         ),
@@ -1537,17 +1568,17 @@ class VotesTab extends StatelessWidget {
                     padding: const EdgeInsets.only(bottom: 14),
                     child: Row(
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            'Votaciones rápidas (Pollar)',
-                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.3),
+                            L10n.t('Votaciones rápidas (Pollar)', 'Quick votes (Pollar)'),
+                            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.3),
                           ),
                         ),
                         FilledButton.icon(
                           style: FilledButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
                           onPressed: () => _newPoll(context, g),
                           icon: const Icon(Icons.add_rounded, size: 18),
-                          label: const Text('Nueva votación', style: TextStyle(fontSize: 13)),
+                          label: Text(L10n.t('Nueva votación', 'New vote'), style: const TextStyle(fontSize: 13)),
                         ),
                       ],
                     ),
@@ -1564,22 +1595,25 @@ class VotesTab extends StatelessWidget {
                       children: [
                         const Icon(Icons.how_to_vote_outlined, size: 36, color: textMuted),
                         const SizedBox(height: 10),
-                        const Text(
-                          'Aún no hay votaciones en este bote.\nDecidan destino, fecha o restaurante en 1 toque.',
+                        Text(
+                          L10n.t(
+                            'Aún no hay votaciones en este bote.\nDecidan destino, fecha o restaurante en 1 toque.',
+                            'No votes in this pot yet.\nDecide destination, date or venue in 1 tap.',
+                          ),
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: textSecondary),
+                          style: const TextStyle(color: textSecondary),
                         ),
                         if (g.settled == null) ...[
                           const SizedBox(height: 14),
-                          FilledButton(onPressed: () => _newPoll(context, g), child: const Text('Crear primera votación')),
+                          FilledButton(onPressed: () => _newPoll(context, g), child: Text(L10n.t('Crear primera votación', 'Create first vote'))),
                         ],
                       ],
                     ),
                   )
                 else ...[
-                  if (openPolls.isNotEmpty) ...[_groupHeader('Abiertas', openPolls.length), for (final p in openPolls) _pollCard(context, s, p)],
+                  if (openPolls.isNotEmpty) ...[_groupHeader(L10n.t('Abiertas', 'Open'), openPolls.length), for (final p in openPolls) _pollCard(context, s, p)],
                   if (closedPolls.isNotEmpty) ...[
-                    _groupHeader('Cerradas', closedPolls.length),
+                    _groupHeader(L10n.t('Cerradas', 'Closed'), closedPolls.length),
                     for (final p in closedPolls) _pollCard(context, s, p),
                   ],
                 ],
@@ -1595,7 +1629,7 @@ class VotesTab extends StatelessWidget {
               heroTag: 'poll',
               onPressed: () => _newPoll(context, g),
               icon: const Icon(Icons.how_to_vote_rounded),
-              label: const Text('Nueva votación'),
+              label: Text(L10n.t('Nueva votación', 'New vote')),
             ),
           ),
       ],
@@ -1628,11 +1662,11 @@ class VotesTab extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   if (p.closed)
-                    Pill(p.isTie ? 'Empate' : 'Cerrada', p.isTie ? statusWarn : textSecondary)
+                    Pill(p.isTie ? L10n.t('Empate', 'Tie') : L10n.t('Cerrada', 'Closed'), p.isTie ? statusWarn : textSecondary)
                   else if (myVoteMissing)
-                    const Pill('Tu voto falta', statusWarn)
+                    Pill(L10n.t('Tu voto falta', 'Vote needed'), statusWarn)
                   else
-                    const Pill('Abierta', yieldMint),
+                    Pill(L10n.t('Abierta', 'Open'), yieldMint),
                 ],
               ),
               const SizedBox(height: 6),
@@ -1641,7 +1675,10 @@ class VotesTab extends StatelessWidget {
                   if (author != null) ...[Avatar(author.name, size: 18), const SizedBox(width: 6)],
                   Expanded(
                     child: Text(
-                      '${author != null ? '${author.name} · ' : ''}$votedMembers/${g.members.length} votaron',
+                      L10n.t(
+                        '${author != null ? '${author.name} · ' : ''}$votedMembers/${g.members.length} votaron',
+                        '${author != null ? '${author.name} · ' : ''}$votedMembers/${g.members.length} voted',
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: tabularStyle.copyWith(color: textMuted, fontSize: 12),
@@ -1654,7 +1691,7 @@ class VotesTab extends StatelessWidget {
               const SizedBox(height: 4),
               Row(
                 children: [
-                  Text('${p.total} ${p.total == 1 ? 'voto' : 'votos'}', style: tabularStyle.copyWith(color: textMuted, fontSize: 12)),
+                  Text('${p.total} ${p.total == 1 ? L10n.t('voto', 'vote') : L10n.t('votos', 'votes')}', style: tabularStyle.copyWith(color: textMuted, fontSize: 12)),
                   const SizedBox(width: 10),
                   if (!p.closed && g.settled == null)
                     Expanded(
@@ -1666,17 +1703,17 @@ class VotesTab extends StatelessWidget {
                               final ok = await showDialog<bool>(
                                 context: context,
                                 builder: (c) => AlertDialog(
-                                  title: const Text('¿Cerrar votación?'),
+                                  title: Text(L10n.t('¿Cerrar votación?', 'Close vote?')),
                                   content: Text(
                                     p.total == 0
-                                        ? 'Nadie ha votado todavía.'
+                                        ? L10n.t('Nadie ha votado todavía.', 'No one has voted yet.')
                                         : p.isTie
-                                        ? 'Actualmente hay un empate entre ${p.winners.map((w) => w.text).join(' y ')}.'
-                                        : 'Aún faltan ${g.members.length - votedMembers} por votar.',
+                                        ? L10n.t('Actualmente hay un empate entre ${p.winners.map((w) => w.text).join(' y ')}.', 'Currently tied between ${p.winners.map((w) => w.text).join(' and ')}.')
+                                        : L10n.t('Aún faltan ${g.members.length - votedMembers} por votar.', '${g.members.length - votedMembers} haven\'t voted yet.'),
                                   ),
                                   actions: [
-                                    TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Seguir abierta')),
-                                    FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Cerrar ahora')),
+                                    TextButton(onPressed: () => Navigator.pop(c, false), child: Text(L10n.t('Seguir abierta', 'Keep open'))),
+                                    FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(L10n.t('Cerrar ahora', 'Close now'))),
                                   ],
                                 ),
                               );
@@ -1685,14 +1722,14 @@ class VotesTab extends StatelessWidget {
                             HapticFeedback.mediumImpact();
                             s.closePoll(g, p);
                           },
-                          child: const Text('Cerrar votación'),
+                          child: Text(L10n.t('Cerrar votación', 'Close vote')),
                         ),
                       ),
                     ),
                   if (p.closed && p.total > 0)
                     Expanded(
                       child: Text(
-                        p.isTie ? 'Empate: ${p.winners.map((w) => w.text).join(' · ')}' : 'Ganó ${p.winner.text}',
+                        p.isTie ? L10n.t('Empate: ${p.winners.map((w) => w.text).join(' · ')}', 'Tie: ${p.winners.map((w) => w.text).join(' · ')}') : L10n.t('Ganó ${p.winner.text}', 'Won: ${p.winner.text}'),
                         textAlign: TextAlign.right,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1820,10 +1857,10 @@ class VotesTab extends StatelessWidget {
     String? err;
     String? selectedPreset;
 
-    const presets = {
-      '¿Dónde cenamos?': ['Tacos', 'Sushi', 'Pizza'],
-      '¿Qué día salimos?': ['Viernes', 'Sábado', 'Domingo'],
-      '¿Cómo vamos?': ['Uber compartido', 'Auto propio', 'Transporte público'],
+    final presets = {
+      L10n.t('¿Dónde cenamos?', 'Where for dinner?'): [L10n.t('Tacos', 'Tacos'), L10n.t('Sushi', 'Sushi'), L10n.t('Pizza', 'Pizza')],
+      L10n.t('¿Qué día salimos?', 'Which day?'): [L10n.t('Viernes', 'Friday'), L10n.t('Sábado', 'Saturday'), L10n.t('Domingo', 'Sunday')],
+      L10n.t('¿Cómo vamos?', 'How do we go?'): [L10n.t('Uber compartido', 'Shared Uber'), L10n.t('Auto propio', 'Own car'), L10n.t('Transporte público', 'Public transit')],
     };
 
     showAdaptiveModal(
@@ -1833,7 +1870,7 @@ class VotesTab extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const ModalHeader(title: 'Nueva votación', subtitle: 'El grupo decide rápido en un toque'),
+            ModalHeader(title: L10n.t('Nueva votación', 'New vote'), subtitle: L10n.t('El grupo decide rápido en un toque', 'Group decides in one tap')),
             const SizedBox(height: 12),
             Wrap(
               spacing: 6,
@@ -1862,7 +1899,7 @@ class VotesTab extends StatelessWidget {
             const SizedBox(height: 12),
             TextField(
               controller: q,
-              decoration: const InputDecoration(labelText: 'Pregunta', hintText: 'Ej. ¿Qué actividad reservamos?'),
+              decoration: InputDecoration(labelText: L10n.t('Pregunta', 'Question'), hintText: L10n.t('Ej. ¿Qué actividad reservamos?', 'e.g. What activity should we book?')),
               onChanged: (_) => set(() => err = null),
             ),
             const SizedBox(height: 10),
@@ -1874,13 +1911,13 @@ class VotesTab extends StatelessWidget {
                     Expanded(
                       child: TextField(
                         controller: opts[i],
-                        decoration: InputDecoration(hintText: 'Opción ${i + 1}'),
+                        decoration: InputDecoration(hintText: L10n.t('Opción ${i + 1}', 'Option ${i + 1}')),
                         onChanged: (_) => set(() => err = null),
                       ),
                     ),
                     if (opts.length > 2)
                       IconButton(
-                        tooltip: 'Quitar opción',
+                        tooltip: L10n.t('Quitar opción', 'Remove option'),
                         icon: const Icon(Icons.close_rounded, size: 18, color: textMuted),
                         onPressed: () {
                           final removed = opts.removeAt(i);
@@ -1895,7 +1932,7 @@ class VotesTab extends StatelessWidget {
               TextButton.icon(
                 onPressed: () => set(() => opts.add(TextEditingController())),
                 icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Agregar opción'),
+                label: Text(L10n.t('Agregar opción', 'Add option')),
               ),
             if (err != null) ...[const SizedBox(height: 6), Text(err!, style: const TextStyle(color: statusDanger, fontSize: 12.5))],
             const SizedBox(height: 12),
@@ -1905,12 +1942,12 @@ class VotesTab extends StatelessWidget {
                 onPressed: () {
                   final o = opts.map((e) => e.text.trim()).where((e) => e.isNotEmpty).toSet().toList();
                   if (q.text.trim().isEmpty || o.length < 2) {
-                    return set(() => err = 'Escribe una pregunta y al menos 2 opciones distintas');
+                    return set(() => err = L10n.t('Escribe una pregunta y al menos 2 opciones distintas', 'Enter a question and at least 2 distinct options'));
                   }
                   s.createPoll(g, q.text.trim(), o);
                   Navigator.pop(c);
                 },
-                child: const Text('Publicar votación'),
+                child: Text(L10n.t('Publicar votación', 'Post vote')),
               ),
             ),
           ],
@@ -1988,13 +2025,16 @@ class _ExpensesTabState extends State<ExpensesTab> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Aporta tu cuota (${usd(g.quota, 0)} USDC) para activar votos y pedir reembolsos.',
+                            L10n.t(
+                              'Aporta tu cuota (${usd(g.quota, 0)} USDC) para activar votos y pedir reembolsos.',
+                              'Deposit your share (${usd(g.quota, 0)} USDC) to vote and request refunds.',
+                            ),
                             style: const TextStyle(color: textPrimary, fontSize: 12.5),
                           ),
                         ),
                         TextButton(
                           onPressed: () => _depositSheet(context, g),
-                          child: const Text('Aportar', style: TextStyle(color: yieldMint, fontSize: 12.5)),
+                          child: Text(L10n.t('Aportar', 'Deposit'), style: const TextStyle(color: yieldMint, fontSize: 12.5)),
                         ),
                       ],
                     ),
@@ -2009,7 +2049,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('Reembolsado del bote', style: TextStyle(color: textSecondary, fontSize: 12.5)),
+                              Text(L10n.t('Reembolsado del bote', 'Refunded from pot'), style: const TextStyle(color: textSecondary, fontSize: 12.5)),
                               const SizedBox(height: 2),
                               Text(
                                 usd(g.spent),
@@ -2022,10 +2062,10 @@ class _ExpensesTabState extends State<ExpensesTab> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
-                              const Text('Se aprueba con', style: TextStyle(color: textSecondary, fontSize: 12.5)),
+                              Text(L10n.t('Se aprueba con', 'Approved with'), style: const TextStyle(color: textSecondary, fontSize: 12.5)),
                               const SizedBox(height: 2),
                               Text(
-                                '${g.needed} de ${g.committed} votos',
+                                L10n.t('${g.needed} de ${g.committed} votos', '${g.needed} of ${g.committed} votes'),
                                 style: tabularStyle.copyWith(fontFamily: fontDisplay, fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.6),
                               ),
                             ],
@@ -2043,7 +2083,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
                         spacing: 6,
                         runSpacing: 6,
                         children: [
-                          for (final (k, lbl) in [('all', 'Todos'), ('pending', 'Pendientes'), ('paid', 'Reembolsados')])
+                          for (final (k, lbl) in [('all', L10n.t('Todos', 'All')), ('pending', L10n.t('Pendientes', 'Pending')), ('paid', L10n.t('Reembolsados', 'Refunded'))])
                             ChoiceChip(label: Text(lbl), selected: _filter == k, onSelected: (_) => setState(() => _filter = k)),
                         ],
                       ),
@@ -2053,7 +2093,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
                         style: FilledButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
                         onPressed: () => _newExpense(context, g),
                         icon: const Icon(Icons.receipt_long_rounded, size: 17),
-                        label: const Text('Subir recibo', style: TextStyle(fontSize: 13)),
+                        label: Text(L10n.t('Subir recibo', 'Upload receipt'), style: const TextStyle(fontSize: 13)),
                       ),
                   ],
                 ),
@@ -2066,10 +2106,13 @@ class _ExpensesTabState extends State<ExpensesTab> {
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(color: borderSubtle),
                     ),
-                    child: const Text(
-                      'Aún no hay gastos registrados.\nSube un recibo para pedir reembolso al grupo.',
+                    child: Text(
+                      L10n.t(
+                        'Aún no hay gastos registrados.\nSube un recibo para pedir reembolso al grupo.',
+                        'No expenses yet.\nUpload a receipt to request a refund.',
+                      ),
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: textSecondary, height: 1.4),
+                      style: const TextStyle(color: textSecondary, height: 1.4),
                     ),
                   ),
                 for (final e in sorted) _expenseCard(context, s, g, e, canSubmit),
@@ -2085,9 +2128,9 @@ class _ExpensesTabState extends State<ExpensesTab> {
               heroTag: 'exp',
               backgroundColor: canSubmit ? null : surface3,
               foregroundColor: canSubmit ? null : textMuted,
-              onPressed: canSubmit ? () => _newExpense(context, g) : () => snack(context, 'Primero aporta tu cuota para pedir reembolsos'),
+              onPressed: canSubmit ? () => _newExpense(context, g) : () => snack(context, L10n.t('Primero aporta tu cuota para pedir reembolsos', 'Deposit your share first to request refunds')),
               icon: const Icon(Icons.receipt_long_rounded),
-              label: const Text('Subir recibo'),
+              label: Text(L10n.t('Subir recibo', 'Upload receipt')),
             ),
           ),
       ],
@@ -2123,7 +2166,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
                       children: [
                         Text(e.desc, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                         const SizedBox(height: 2),
-                        Text('Pagó ${payer?.name ?? 'Integrante'} · ${e.category}', style: const TextStyle(color: textSecondary, fontSize: 12)),
+                        Text(L10n.t('Pagó ${payer?.name ?? 'Integrante'} · ${e.category}', 'Paid by ${payer?.name ?? 'Member'} · ${e.category}'), style: const TextStyle(color: textSecondary, fontSize: 12)),
                       ],
                     ),
                   ),
@@ -2146,8 +2189,11 @@ class _ExpensesTabState extends State<ExpensesTab> {
                   Expanded(
                     child: Text(
                       e.status == EStatus.paid
-                          ? 'Reembolso instantáneo · Gas \$0'
-                          : '${e.yes.length} de ${g.needed} aprobaciones${e.no.isNotEmpty ? ' · ${e.no.length} en contra' : ''}',
+                          ? L10n.t('Reembolso instantáneo · Gas \$0', 'Instant refund · \$0 gas')
+                          : L10n.t(
+                              '${e.yes.length} de ${g.needed} aprobaciones${e.no.isNotEmpty ? ' · ${e.no.length} en contra' : ''}',
+                              '${e.yes.length} of ${g.needed} approvals${e.no.isNotEmpty ? ' · ${e.no.length} against' : ''}',
+                            ),
                       style: tabularStyle.copyWith(color: textSecondary, fontSize: 12),
                     ),
                   ),
@@ -2163,7 +2209,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
                 )
               else
                 GradientProgress(value: e.status == EStatus.paid ? 1 : quorumFrac),
-              if (vaultInsufficient) ...[const SizedBox(height: 8), Pill('Aprobado, pero faltan ${usd(e.amount - g.vault)} en el bote', statusWarn)],
+              if (vaultInsufficient) ...[const SizedBox(height: 8), Pill(L10n.t('Aprobado, pero faltan ${usd(e.amount - g.vault)} en el bote', 'Approved, but pot is short ${usd(e.amount - g.vault)}'), statusWarn)],
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
@@ -2177,22 +2223,22 @@ class _ExpensesTabState extends State<ExpensesTab> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       switch (e.status) {
-                        EStatus.paid => const Pill('Reembolsado', yieldMint),
-                        EStatus.rejected => const Pill('Rechazado', statusDanger),
-                        EStatus.pending => const Pill('En votación', statusWarn),
+                        EStatus.paid => Pill(L10n.t('Reembolsado', 'Refunded'), yieldMint),
+                        EStatus.rejected => Pill(L10n.t('Rechazado', 'Rejected'), statusDanger),
+                        EStatus.pending => Pill(L10n.t('En votación', 'Voting'), statusWarn),
                       },
                       if (e.hasReceipt)
                         ActionChip(
                           visualDensity: VisualDensity.compact,
                           avatar: const Icon(Icons.receipt_outlined, size: 14),
-                          label: const Text('Recibo', style: TextStyle(fontSize: 11.5)),
-                          onPressed: () => _showReceiptModal(context, g, e, payer?.name ?? 'Integrante'),
+                          label: Text(L10n.t('Recibo', 'Receipt'), style: const TextStyle(fontSize: 11.5)),
+                          onPressed: () => _showReceiptModal(context, g, e, payer?.name ?? L10n.t('Integrante', 'Member')),
                         ),
                       if (e.explorerUrl != null)
                         ActionChip(
                           visualDensity: VisualDensity.compact,
                           avatar: const Icon(Icons.open_in_new_rounded, size: 14, color: accentPrimary),
-                          label: const Text('Ver TX', style: TextStyle(fontSize: 11.5)),
+                          label: Text(L10n.t('Ver TX', 'View TX'), style: const TextStyle(fontSize: 11.5)),
                           onPressed: () => SolanaWeb.openUrl(e.explorerUrl!),
                         ),
                     ],
@@ -2201,9 +2247,9 @@ class _ExpensesTabState extends State<ExpensesTab> {
                     TextButton(
                       onPressed: () {
                         s.approveExpenseDemo(g, e);
-                        if (e.status == EStatus.paid) snack(context, 'Reembolsados ${usd(e.amount)} USDC (Gas \$0)');
+                        if (e.status == EStatus.paid) snack(context, L10n.t('Reembolsados ${usd(e.amount)} USDC (Gas \$0)', 'Refunded ${usd(e.amount)} USDC (\$0 gas)'));
                       },
-                      child: const Text('Simular aprobación', style: TextStyle(color: yieldMint, fontSize: 13)),
+                      child: Text(L10n.t('Simular aprobación', 'Simulate approval'), style: const TextStyle(color: yieldMint, fontSize: 13)),
                     ),
                 ],
               ),
@@ -2220,7 +2266,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
                         ),
                         onPressed: () => s.voteExpense(g, e, false),
                         icon: const Icon(Icons.close_rounded, size: 18),
-                        label: Text(e.no.contains(AppStore.me) ? 'Rechazado' : 'Rechazar'),
+                        label: Text(e.no.contains(AppStore.me) ? L10n.t('Rechazado', 'Rejected') : L10n.t('Rechazar', 'Reject')),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -2233,10 +2279,10 @@ class _ExpensesTabState extends State<ExpensesTab> {
                         ),
                         onPressed: () {
                           s.voteExpense(g, e, true);
-                          if (!g.live && e.status == EStatus.paid) snack(context, 'Reembolsados ${usd(e.amount)} USDC a ${payer?.name ?? ''}');
+                          if (!g.live && e.status == EStatus.paid) snack(context, L10n.t('Reembolsados ${usd(e.amount)} USDC a ${payer?.name ?? ''}', 'Refunded ${usd(e.amount)} USDC to ${payer?.name ?? ''}'));
                         },
                         icon: Icon(e.yes.contains(AppStore.me) ? Icons.check_circle_rounded : Icons.check_rounded, size: 18),
-                        label: Text(e.yes.contains(AppStore.me) ? 'Aprobado' : 'Aprobar'),
+                        label: Text(e.yes.contains(AppStore.me) ? L10n.t('Aprobado', 'Approved') : L10n.t('Aprobar', 'Approve')),
                       ),
                     ),
                   ],
@@ -2258,7 +2304,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ModalHeader(title: 'Comprobante del gasto', subtitle: '${g.name} · ${e.category}'),
+          ModalHeader(title: L10n.t('Comprobante del gasto', 'Expense receipt'), subtitle: '${g.name} · ${e.category}'),
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.all(16),
@@ -2284,7 +2330,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(e.desc, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                          Text('Pagado por $payerName', style: const TextStyle(color: textSecondary, fontSize: 12)),
+                          Text(L10n.t('Pagado por $payerName', 'Paid by $payerName'), style: const TextStyle(color: textSecondary, fontSize: 12)),
                         ],
                       ),
                     ),
@@ -2297,25 +2343,25 @@ class _ExpensesTabState extends State<ExpensesTab> {
                 const Divider(height: 22),
                 Row(
                   children: [
-                    const Text('Lectura OCR', style: TextStyle(color: textSecondary, fontSize: 12.5)),
+                    Text(L10n.t('Lectura OCR', 'OCR scan'), style: const TextStyle(color: textSecondary, fontSize: 12.5)),
                     const Spacer(),
-                    const Pill('Verificado (demo)', yieldMint),
+                    Pill(L10n.t('Verificado (demo)', 'Verified (demo)'), yieldMint),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    const Text('Red de reembolso', style: TextStyle(color: textSecondary, fontSize: 12.5)),
+                    Text(L10n.t('Red de reembolso', 'Refund network'), style: const TextStyle(color: textSecondary, fontSize: 12.5)),
                     const Spacer(),
-                    Text('Solana USDC · Gas \$0', style: tabularStyle.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                    Text(L10n.t('Solana USDC · Gas \$0', 'Solana USDC · \$0 gas'), style: tabularStyle.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600)),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    const Text('Aprobaciones', style: TextStyle(color: textSecondary, fontSize: 12.5)),
+                    Text(L10n.t('Aprobaciones', 'Approvals'), style: const TextStyle(color: textSecondary, fontSize: 12.5)),
                     const Spacer(),
-                    Text('${e.yes.length} de ${g.needed} requeridas', style: tabularStyle.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                    Text(L10n.t('${e.yes.length} de ${g.needed} requeridas', '${e.yes.length} of ${g.needed} required'), style: tabularStyle.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600)),
                   ],
                 ),
               ],
@@ -2349,9 +2395,9 @@ class _ExpensesTabState extends State<ExpensesTab> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ModalHeader(title: 'Solicitar reembolso', subtitle: 'El grupo aprueba y el bote paga al instante (Gas \$0)'),
+            ModalHeader(title: L10n.t('Solicitar reembolso', 'Request refund'), subtitle: L10n.t('El grupo aprueba y el bote paga al instante (Gas \$0)', 'Group approves and pot pays instantly (\$0 gas)')),
             const SizedBox(height: 10),
-            Pill('Disponible en el bote: ${usd(g.vault)} USDC', yieldMint),
+            Pill(L10n.t('Disponible en el bote: ${usd(g.vault)} USDC', 'Available in pot: ${usd(g.vault)} USDC'), yieldMint),
             const SizedBox(height: 12),
             InkWell(
               onTap: scanState == 1
@@ -2379,16 +2425,16 @@ class _ExpensesTabState extends State<ExpensesTab> {
                 ),
                 child: Center(
                   child: scanState == 1
-                      ? const Row(
+                      ? Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: yieldMint)),
-                            SizedBox(width: 10),
-                            Text('Leyendo recibo automáticamente…', style: TextStyle(color: textSecondary, fontSize: 13)),
+                            const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: yieldMint)),
+                            const SizedBox(width: 10),
+                            Text(L10n.t('Leyendo recibo automáticamente…', 'Scanning receipt…'), style: const TextStyle(color: textSecondary, fontSize: 13)),
                           ],
                         )
                       : Text(
-                          scanState == 2 ? 'Recibo leído automáticamente (demo)' : 'Subir o escanear recibo (demo)',
+                          scanState == 2 ? L10n.t('Recibo leído automáticamente (demo)', 'Receipt scanned (demo)') : L10n.t('Subir o escanear recibo (demo)', 'Upload or scan receipt (demo)'),
                           style: TextStyle(color: scanState == 2 ? yieldMint : textPrimary, fontWeight: FontWeight.w600, fontSize: 13),
                         ),
                 ),
@@ -2411,14 +2457,14 @@ class _ExpensesTabState extends State<ExpensesTab> {
             const SizedBox(height: 12),
             TextField(
               controller: d,
-              decoration: const InputDecoration(labelText: 'Concepto', hintText: 'Ej. Cena de bienvenida'),
+              decoration: InputDecoration(labelText: L10n.t('Concepto', 'Description'), hintText: L10n.t('Ej. Cena de bienvenida', 'e.g. Welcome dinner')),
               onChanged: (_) => set(() => err = null),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: a,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Monto', hintText: '0.00', prefixText: '\$ ', suffixText: 'USDC'),
+              decoration: InputDecoration(labelText: L10n.t('Monto', 'Amount'), hintText: '0.00', prefixText: '\$ ', suffixText: 'USDC'),
               onChanged: (_) => set(() => err = null),
             ),
             if (err != null) ...[const SizedBox(height: 8), Text(err!, style: const TextStyle(color: statusDanger, fontSize: 12.5))],
@@ -2430,15 +2476,15 @@ class _ExpensesTabState extends State<ExpensesTab> {
                     ? null
                     : () async {
                         final amt = double.tryParse(a.text.replaceAll(',', '.')) ?? 0;
-                        if (d.text.trim().isEmpty) return set(() => err = 'Agrega una descripción del gasto');
+                        if (d.text.trim().isEmpty) return set(() => err = L10n.t('Agrega una descripción del gasto', 'Add an expense description'));
                         if (!g.live) {
                           final submitErr = s.addExpense(g, d.text.trim(), amt, cat, hasReceipt: scanState == 2);
                           if (submitErr != null) return set(() => err = submitErr);
                           Navigator.pop(c);
-                          snack(context, 'Gasto enviado. Avisamos al grupo para aprobarlo.');
+                          snack(context, L10n.t('Gasto enviado. Avisamos al grupo para aprobarlo.', 'Expense sent. Group notified to approve.'));
                           return;
                         }
-                        if (amt <= 0) return set(() => err = 'Ingresa un monto mayor a \$0');
+                        if (amt <= 0) return set(() => err = L10n.t('Ingresa un monto mayor a \$0', 'Enter an amount greater than \$0'));
                         set(() {
                           sending = true;
                           err = null;
@@ -2452,12 +2498,12 @@ class _ExpensesTabState extends State<ExpensesTab> {
                           });
                         } else {
                           Navigator.pop(c);
-                          if (context.mounted) snack(context, 'Gasto enviado al grupo.');
+                          if (context.mounted) snack(context, L10n.t('Gasto enviado al grupo.', 'Expense sent to group.'));
                         }
                       },
                 child: sending
                     ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
-                    : const Text('Enviar al grupo'),
+                    : Text(L10n.t('Enviar al grupo', 'Send to group')),
               ),
             ),
           ],
@@ -2512,16 +2558,19 @@ class _CloseTabState extends State<CloseTab> {
                         children: [
                           const Icon(Icons.place_outlined, color: yieldMint, size: 20),
                           const SizedBox(width: 8),
-                          const Expanded(
-                            child: Text('1. Confirmar asistencia', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+                          Expanded(
+                            child: Text(L10n.t('1. Confirmar asistencia', '1. Confirm attendance'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
                           ),
                           if (g.checkInOpen) Pill('$attendedCount/${g.committed + g.by(MStatus.flaked).length} check-in', statusInfo),
                         ],
                       ),
                       const SizedBox(height: 6),
-                      const Text(
-                        'El día del plan cada asistente confirma su llegada. Quien aportó pero no confirma cuenta como cancelación.',
-                        style: TextStyle(color: textSecondary, fontSize: 13),
+                      Text(
+                        L10n.t(
+                          'El día del plan cada asistente confirma su llegada. Quien aportó pero no confirma cuenta como cancelación.',
+                          'On event day, each attendee confirms arrival. Unconfirmed deposits count as cancelled.',
+                        ),
+                        style: const TextStyle(color: textSecondary, fontSize: 13),
                       ),
                       const SizedBox(height: 12),
                       if (!g.checkInOpen)
@@ -2531,41 +2580,41 @@ class _CloseTabState extends State<CloseTab> {
                                 child: OutlinedButton.icon(
                                   onPressed: () => s.openCheckIn(g),
                                   icon: const Icon(Icons.event_available_rounded, size: 18),
-                                  label: Text(g.live ? 'Abrir confirmación de asistencia' : 'Simular que llegó el día'),
+                                  label: Text(g.live ? L10n.t('Abrir confirmación de asistencia', 'Open attendance check-in') : L10n.t('Simular que llegó el día', 'Simulate event day')),
                                 ),
                               )
-                            : const Pill('Esperando a que el organizador abra el check-in', textSecondary)
+                            : Pill(L10n.t('Esperando a que el organizador abra el check-in', 'Waiting for organizer to open check-in'), textSecondary)
                       else ...[
                         if (mine == MStatus.paid)
                           SizedBox(
                             width: double.infinity,
                             child: FilledButton.icon(
                               onPressed: () async {
-                                if (!s.faceIdPay || await biometric(context, 'Confirmar ubicación y asistencia')) {
+                                if (!s.faceIdPay || await biometric(context, L10n.t('Confirmar ubicación y asistencia', 'Confirm location & attendance'))) {
                                   s.checkIn(g, AppStore.me);
                                 }
                               },
                               icon: const Icon(Icons.check_circle_outline_rounded, size: 19),
-                              label: const Text('Confirmar que ya llegué'),
+                              label: Text(L10n.t('Confirmar que ya llegué', 'Confirm I arrived')),
                             ),
                           )
                         else
                           Pill(
-                            mine == MStatus.attended ? 'Tu asistencia ya está confirmada' : 'Sin aporte activo',
+                            mine == MStatus.attended ? L10n.t('Tu asistencia ya está confirmada', 'Your attendance is confirmed') : L10n.t('Sin aporte activo', 'No active deposit'),
                             mine == MStatus.attended ? yieldMint : textMuted,
                           ),
                         const SizedBox(height: 12),
                         Row(
                           children: [
-                            const Text(
-                              'Lista de asistentes',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: textSecondary, letterSpacing: -0.05),
+                            Text(
+                              L10n.t('Lista de asistentes', 'Attendee list'),
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: textSecondary, letterSpacing: -0.05),
                             ),
                             const Spacer(),
                             if (g.by(MStatus.paid).isNotEmpty && (!g.live || g.isCreator))
                               TextButton(
                                 onPressed: () => s.checkInAll(g),
-                                child: const Text('Confirmar todos', style: TextStyle(color: accentPrimary, fontSize: 12)),
+                                child: Text(L10n.t('Confirmar todos', 'Check in all'), style: const TextStyle(color: accentPrimary, fontSize: 12)),
                               ),
                           ],
                         ),
@@ -2585,7 +2634,7 @@ class _CloseTabState extends State<CloseTab> {
                                   const SizedBox(width: 10),
                                   Expanded(
                                     child: Text(
-                                      m.id == AppStore.me ? '${m.name} (tú)' : m.name,
+                                      m.id == AppStore.me ? L10n.t('${m.name} (tú)', '${m.name} (you)') : m.name,
                                       style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
                                     ),
                                   ),
@@ -2593,7 +2642,7 @@ class _CloseTabState extends State<CloseTab> {
                                     if (!g.live || g.isCreator || m.id == AppStore.me)
                                       TextButton(
                                         onPressed: () => s.checkIn(g, m.id),
-                                        child: const Text('Llegó', style: TextStyle(color: yieldMint, fontSize: 12)),
+                                        child: Text(L10n.t('Llegó', 'Here'), style: const TextStyle(color: yieldMint, fontSize: 12)),
                                       ),
                                     if (!g.live || g.isCreator || m.id == AppStore.me)
                                       TextButton(
@@ -2605,14 +2654,14 @@ class _CloseTabState extends State<CloseTab> {
                                             if (err != null) snack(context, err);
                                           }
                                         },
-                                        child: const Text('Faltó', style: TextStyle(color: statusDanger, fontSize: 12)),
+                                        child: Text(L10n.t('Faltó', 'No-show'), style: const TextStyle(color: statusDanger, fontSize: 12)),
                                       ),
                                   ] else if (m.status == MStatus.paid)
-                                    const Pill('Pendiente', statusWarn)
+                                    Pill(L10n.t('Pendiente', 'Pending'), statusWarn)
                                   else if (m.status == MStatus.attended)
-                                    const Pill('Asistió', statusInfo)
+                                    Pill(L10n.t('Asistió', 'Attended'), statusInfo)
                                   else
-                                    const Pill('Canceló', statusDanger),
+                                    Pill(L10n.t('Canceló', 'Cancelled'), statusDanger),
                                 ],
                               ),
                             ),
@@ -2641,19 +2690,22 @@ class _CloseTabState extends State<CloseTab> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Pill('Bote liquidado · Acreditado en tu saldo', yieldMint, icon: Icons.verified_rounded),
+                    Pill(L10n.t('Bote liquidado · Acreditado en tu saldo', 'Pot settled · Credited to balance'), yieldMint, icon: Icons.verified_rounded),
                     const SizedBox(height: 10),
                     Text(
                       mine == MStatus.attended
-                          ? 'Recibiste ${usd(st.perAttendee)} USDC'
+                          ? L10n.t('Recibiste ${usd(st.perAttendee)} USDC', 'You received ${usd(st.perAttendee)} USDC')
                           : mine == MStatus.flaked
-                          ? 'Recuperaste ${usd(st.flakerRefund)} USDC'
-                          : 'Bote cerrado · ${usd(st.perAttendee)} c/u',
+                          ? L10n.t('Recuperaste ${usd(st.flakerRefund)} USDC', 'You recovered ${usd(st.flakerRefund)} USDC')
+                          : L10n.t('Bote cerrado · ${usd(st.perAttendee)} c/u', 'Pot closed · ${usd(st.perAttendee)} each'),
                       style: tabularStyle.copyWith(fontSize: 28, fontWeight: FontWeight.w800),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Retirado de ${g.protocol} (+${usd(st.yieldEarned, 4)} rendimiento) · Red Solana · Gas \$0.00',
+                      L10n.t(
+                        'Retirado de ${g.protocol} (+${usd(st.yieldEarned, 4)} rendimiento) · Red Solana · Gas \$0.00',
+                        'Withdrawn from ${g.protocol} (+${usd(st.yieldEarned, 4)} yield) · Solana · \$0.00 gas',
+                      ),
                       style: const TextStyle(color: textSecondary, fontSize: 12.5),
                     ),
                     const SizedBox(height: 12),
@@ -2662,13 +2714,15 @@ class _CloseTabState extends State<CloseTab> {
                         Expanded(
                           child: OutlinedButton.icon(
                             onPressed: () {
-                              final txt =
-                                  'Pernil · ${g.name}\nAsistentes: ${st.attendees} · Cancelaciones: ${st.flakers}\nBote repartido: ${usd(st.pool)} USDC (${usd(st.perAttendee)} c/u)';
+                              final txt = L10n.t(
+                                'Pernil · ${g.name}\nAsistentes: ${st.attendees} · Cancelaciones: ${st.flakers}\nBote repartido: ${usd(st.pool)} USDC (${usd(st.perAttendee)} c/u)',
+                                'Pernil · ${g.name}\nAttendees: ${st.attendees} · Cancelled: ${st.flakers}\nPot distributed: ${usd(st.pool)} USDC (${usd(st.perAttendee)} each)',
+                              );
                               Clipboard.setData(ClipboardData(text: txt));
-                              snack(context, 'Resumen de cierre copiado');
+                              snack(context, L10n.t('Resumen de cierre copiado', 'Settlement summary copied'));
                             },
                             icon: const Icon(Icons.share_rounded, size: 17),
-                            label: const Text('Copiar resumen para el grupo'),
+                            label: Text(L10n.t('Copiar resumen para el grupo', 'Copy summary for group')),
                           ),
                         ),
                       ],
@@ -2690,7 +2744,7 @@ class _CloseTabState extends State<CloseTab> {
                       children: [
                         Expanded(
                           child: Text(
-                            g.settled == null ? '2. Estimación del reparto por asistente' : 'Resumen del reparto por asistente',
+                            g.settled == null ? L10n.t('2. Estimación del reparto por asistente', '2. Estimated payout per attendee') : L10n.t('Resumen del reparto por asistente', 'Payout summary per attendee'),
                             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.3),
                           ),
                         ),
@@ -2698,27 +2752,27 @@ class _CloseTabState extends State<CloseTab> {
                           TextButton(
                             onPressed: () => setState(() => _projectPendingAsFlaked = !_projectPendingAsFlaked),
                             child: Text(
-                              _projectPendingAsFlaked ? 'Proyectar: pendientes faltan' : 'Proyectar: todos llegan',
+                              _projectPendingAsFlaked ? L10n.t('Proyectar: pendientes faltan', 'Project: pending absent') : L10n.t('Proyectar: todos llegan', 'Project: all attend'),
                               style: const TextStyle(fontSize: 11.5, color: statusInfo),
                             ),
                           ),
                       ],
                     ),
                     const SizedBox(height: 10),
-                    _row('Tu aporte inicial', usd(g.quota)),
+                    _row(L10n.t('Tu aporte inicial', 'Your initial share'), usd(g.quota)),
                     _row(
-                      'Subsidio por cancelaciones (${st.flakers})',
+                      L10n.t('Subsidio por cancelaciones (${st.flakers})', 'Cancellation bonus (${st.flakers})'),
                       '+${usd(st.subsidyPerAttendee)}',
                       st.subsidyPerAttendee > 0 ? yieldMint : textSecondary,
                     ),
-                    _row('Rendimiento generado (${g.protocol})', '+${usd(st.yieldPerAttendee, 4)}', yieldMint),
+                    _row(L10n.t('Rendimiento generado (${g.protocol})', 'Yield earned (${g.protocol})'), '+${usd(st.yieldPerAttendee, 4)}', yieldMint),
                     _row(
-                      'Tu parte de gastos del bote',
+                      L10n.t('Tu parte de gastos del bote', 'Your share of pot expenses'),
                       st.expenseSharePerAttendee > 0 ? '-${usd(st.expenseSharePerAttendee)}' : usd(0),
                       st.expenseSharePerAttendee > 0 ? statusDanger : textSecondary,
                     ),
                     const Divider(height: 20),
-                    _row('Bote final (${st.attendees} asistentes)', usd(st.pool)),
+                    _row(L10n.t('Bote final (${st.attendees} asistentes)', 'Final pot (${st.attendees} attendees)'), usd(st.pool)),
                     const SizedBox(height: 12),
                     Container(
                       padding: const EdgeInsets.all(14),
@@ -2726,7 +2780,7 @@ class _CloseTabState extends State<CloseTab> {
                       decoration: BoxDecoration(color: surface2, borderRadius: BorderRadius.circular(14)),
                       child: Column(
                         children: [
-                          const Text('Cada asistente recibe', style: TextStyle(color: textSecondary, fontSize: 12.5)),
+                          Text(L10n.t('Cada asistente recibe', 'Each attendee receives'), style: const TextStyle(color: textSecondary, fontSize: 12.5)),
                           const SizedBox(height: 2),
                           Text(
                             usd(st.perAttendee),
@@ -2739,7 +2793,7 @@ class _CloseTabState extends State<CloseTab> {
                             ),
                           ),
                           Text(
-                            '${st.netPerAttendee >= 0 ? '+${usd(st.netPerAttendee)} vs. cuota' : '${usd(st.netPerAttendee)} neto'}${st.flakers > 0 ? ' · quien canceló recupera ${usd(st.flakerRefund)}' : ''}',
+                            '${st.netPerAttendee >= 0 ? L10n.t('+${usd(st.netPerAttendee)} vs. cuota', '+${usd(st.netPerAttendee)} vs. share') : L10n.t('${usd(st.netPerAttendee)} neto', '${usd(st.netPerAttendee)} net')}${st.flakers > 0 ? L10n.t(' · quien canceló recupera ${usd(st.flakerRefund)}', ' · cancelled get ${usd(st.flakerRefund)}') : ''}',
                             style: tabularStyle.copyWith(color: textSecondary, fontSize: 12),
                           ),
                         ],
@@ -2758,7 +2812,7 @@ class _CloseTabState extends State<CloseTab> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Desglose por persona', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                    Text(L10n.t('Desglose por persona', 'Per-person breakdown'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 10),
                     for (final entry in st.ledger)
                       Padding(
@@ -2772,15 +2826,15 @@ class _CloseTabState extends State<CloseTab> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    entry.member.id == AppStore.me ? '${entry.member.name} (tú)' : entry.member.name,
+                                    entry.member.id == AppStore.me ? L10n.t('${entry.member.name} (tú)', '${entry.member.name} (you)') : entry.member.name,
                                     style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
                                   ),
                                   Text(
                                     entry.deposited == 0
-                                        ? 'No aportó · \$0.00'
+                                        ? L10n.t('No aportó · \$0.00', 'No deposit · \$0.00')
                                         : entry.penaltyPaid > 0
-                                        ? 'Aportó ${usd(entry.deposited, 0)} · Retención −${usd(entry.penaltyPaid)} → Recibe ${usd(entry.finalPayout)}'
-                                        : 'Aportó ${usd(entry.deposited, 0)} → Recibe ${usd(entry.finalPayout)}${entry.reimbursedMidTrip > 0 ? ' (+${usd(entry.reimbursedMidTrip, 0)} reembolsado)' : ''}',
+                                        ? L10n.t('Aportó ${usd(entry.deposited, 0)} · Retención −${usd(entry.penaltyPaid)} → Recibe ${usd(entry.finalPayout)}', 'Deposited ${usd(entry.deposited, 0)} · Fee −${usd(entry.penaltyPaid)} → Gets ${usd(entry.finalPayout)}')
+                                        : L10n.t('Aportó ${usd(entry.deposited, 0)} → Recibe ${usd(entry.finalPayout)}${entry.reimbursedMidTrip > 0 ? ' (+${usd(entry.reimbursedMidTrip, 0)} reembolsado)' : ''}', 'Deposited ${usd(entry.deposited, 0)} → Gets ${usd(entry.finalPayout)}${entry.reimbursedMidTrip > 0 ? ' (+${usd(entry.reimbursedMidTrip, 0)} refunded)' : ''}'),
                                     style: tabularStyle.copyWith(color: textSecondary, fontSize: 11.5),
                                   ),
                                 ],
@@ -2810,10 +2864,10 @@ class _CloseTabState extends State<CloseTab> {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
                     g.live && !g.isCreator
-                        ? 'Solo quien creó el bote puede cerrarlo y repartir los fondos.'
+                        ? L10n.t('Solo quien creó el bote puede cerrarlo y repartir los fondos.', 'Only the pot creator can close and distribute funds.')
                         : !g.checkInOpen
-                        ? 'Habilita la confirmación de asistencia arriba antes de cerrar el bote.'
-                        : 'Confirma al menos 1 asistente para poder repartir el bote.',
+                        ? L10n.t('Habilita la confirmación de asistencia arriba antes de cerrar el bote.', 'Open attendance check-in above before closing the pot.')
+                        : L10n.t('Confirma al menos 1 asistente para poder repartir el bote.', 'Confirm at least 1 attendee to distribute the pot.'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: statusWarn, fontSize: 12.5),
                   ),
@@ -2826,15 +2880,20 @@ class _CloseTabState extends State<CloseTab> {
                         final ok = await showDialog<bool>(
                           context: context,
                           builder: (c) => AlertDialog(
-                            title: const Text('¿Cerrar y repartir el bote?'),
+                            title: Text(L10n.t('¿Cerrar y repartir el bote?', 'Close & distribute pot?')),
                             content: Text(
-                              '• ${closingPreview.attendees} asistente(s) reciben ${usd(closingPreview.perAttendee)} ${g.currency} c/u.\n'
-                              '${closingPreview.pendingCheckIns > 0 ? '• ${closingPreview.pendingCheckIns} sin confirmar aplican como cancelación.\n' : ''}'
-                              '${pendingExpCount > 0 ? '• Tienes $pendingExpCount gasto(s) pendiente(s) que no se reembolsarán.' : '• Se retira todo de ${g.protocol} al instante.'}',
+                              L10n.t(
+                                '• ${closingPreview.attendees} asistente(s) reciben ${usd(closingPreview.perAttendee)} ${g.currency} c/u.\n'
+                                '${closingPreview.pendingCheckIns > 0 ? '• ${closingPreview.pendingCheckIns} sin confirmar aplican como cancelación.\n' : ''}'
+                                '${pendingExpCount > 0 ? '• Tienes $pendingExpCount gasto(s) pendiente(s) que no se reembolsarán.' : '• Se retira todo de ${g.protocol} al instante.'}',
+                                '• ${closingPreview.attendees} attendee(s) receive ${usd(closingPreview.perAttendee)} ${g.currency} each.\n'
+                                '${closingPreview.pendingCheckIns > 0 ? '• ${closingPreview.pendingCheckIns} unconfirmed count as cancelled.\n' : ''}'
+                                '${pendingExpCount > 0 ? '• You have $pendingExpCount pending expense(s) that won\'t be refunded.' : '• All funds withdrawn from ${g.protocol} instantly.'}',
+                              ),
                             ),
                             actions: [
-                              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Volver')),
-                              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Cerrar plan')),
+                              TextButton(onPressed: () => Navigator.pop(c, false), child: Text(L10n.t('Volver', 'Back'))),
+                              FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(L10n.t('Cerrar plan', 'Close pot'))),
                             ],
                           ),
                         );
@@ -2848,18 +2907,18 @@ class _CloseTabState extends State<CloseTab> {
                               if (err != null) {
                                 snack(context, err);
                               } else {
-                                snack(context, 'Bote cerrado: reparto enviado desde la bóveda');
+                                snack(context, L10n.t('Bote cerrado: reparto enviado desde la bóveda', 'Pot closed: payout sent from vault'));
                               }
                             }
                           } else {
                             final r = s.closeAndSettle(g);
-                            if (context.mounted) snack(context, 'Bote cerrado: ${usd(r.perAttendee)} enviados a cada asistente');
+                            if (context.mounted) snack(context, L10n.t('Bote cerrado: ${usd(r.perAttendee)} enviados a cada asistente', 'Pot closed: ${usd(r.perAttendee)} sent to each attendee'));
                           }
                         }
                       },
                 child: _settling
                     ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
-                    : const Text('Cerrar plan y repartir'),
+                    : Text(L10n.t('Cerrar plan y repartir', 'Close & distribute')),
               ),
             ],
           ],

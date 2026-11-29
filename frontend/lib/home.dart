@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'backend_ui.dart';
+import 'l10n.dart';
 import 'solana_web.dart';
 import 'group.dart';
 import 'store.dart';
@@ -96,7 +97,7 @@ class _HomeShellState extends State<HomeShell> {
                                 style: FilledButton.styleFrom(minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 14)),
                                 onPressed: _openCreate,
                                 icon: const Icon(Icons.add_rounded, size: 20),
-                                label: const Text('Nuevo bote', style: TextStyle(fontSize: 14)),
+                                label: Text(L10n.t('Nuevo bote', 'New pot'), style: const TextStyle(fontSize: 14)),
                               )
                             : FilledButton(
                                 style: FilledButton.styleFrom(minimumSize: const Size(44, 44), padding: EdgeInsets.zero),
@@ -106,9 +107,9 @@ class _HomeShellState extends State<HomeShell> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    _railItem(0, Icons.groups_outlined, Icons.groups_rounded, 'Botes', wideRail, badge: actionBadge),
-                    _railItem(1, Icons.notifications_none_rounded, Icons.notifications_rounded, 'Actividad', wideRail),
-                    _railItem(2, Icons.person_outline_rounded, Icons.person_rounded, 'Perfil', wideRail),
+                    _railItem(0, Icons.groups_outlined, Icons.groups_rounded, L10n.t('Botes', 'Pots'), wideRail, badge: actionBadge),
+                    _railItem(1, Icons.notifications_none_rounded, Icons.notifications_rounded, L10n.t('Actividad', 'Activity'), wideRail),
+                    _railItem(2, Icons.person_outline_rounded, Icons.person_rounded, L10n.t('Perfil', 'Profile'), wideRail),
                     const Spacer(),
                     if (wideRail)
                       Padding(
@@ -137,7 +138,7 @@ class _HomeShellState extends State<HomeShell> {
                                     Text(
                                       s.live
                                           ? '${usd(s.usdcBalance)} · ${s.solBalance.toStringAsFixed(3)} SOL'
-                                          : '${usd(s.balance)} disp.',
+                                          : '${usd(s.balance)} ${L10n.t('disp.', 'avail.')}',
                                       style: tabularStyle.copyWith(color: yieldMint, fontSize: 11.5),
                                     ),
                                   ],
@@ -160,7 +161,7 @@ class _HomeShellState extends State<HomeShell> {
     return Scaffold(
       body: body,
       floatingActionButton: _tab == 0 && s.groups.isNotEmpty
-          ? FloatingActionButton.extended(onPressed: _openCreate, icon: const Icon(Icons.add_rounded), label: const Text('Nuevo bote'))
+          ? FloatingActionButton.extended(onPressed: _openCreate, icon: const Icon(Icons.add_rounded), label: Text(L10n.t('Nuevo bote', 'New pot')))
           : null,
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
@@ -173,19 +174,19 @@ class _HomeShellState extends State<HomeShell> {
             NavigationDestination(
               icon: Badge(isLabelVisible: actionBadge > 0, label: Text('$actionBadge'), child: const Icon(Icons.groups_outlined)),
               selectedIcon: Badge(isLabelVisible: actionBadge > 0, label: Text('$actionBadge'), child: const Icon(Icons.groups_rounded)),
-              label: 'Botes',
+              label: L10n.t('Botes', 'Pots'),
               tooltip: '',
             ),
-            const NavigationDestination(
-              icon: Icon(Icons.notifications_none_rounded),
-              selectedIcon: Icon(Icons.notifications_rounded),
-              label: 'Actividad',
+            NavigationDestination(
+              icon: const Icon(Icons.notifications_none_rounded),
+              selectedIcon: const Icon(Icons.notifications_rounded),
+              label: L10n.t('Actividad', 'Activity'),
               tooltip: '',
             ),
-            const NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded),
-              selectedIcon: Icon(Icons.person_rounded),
-              label: 'Perfil',
+            NavigationDestination(
+              icon: const Icon(Icons.person_outline_rounded),
+              selectedIcon: const Icon(Icons.person_rounded),
+              label: L10n.t('Perfil', 'Profile'),
               tooltip: '',
             ),
           ],
@@ -287,7 +288,7 @@ class GroupsTab extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Hola,', style: TextStyle(color: textSecondary, fontSize: 13.5, letterSpacing: -0.1)),
+                    Text(L10n.t('Hola,', 'Hi,'), style: const TextStyle(color: textSecondary, fontSize: 13.5, letterSpacing: -0.1)),
                     Text(
                       s.name,
                       maxLines: 1,
@@ -297,6 +298,8 @@ class GroupsTab extends StatelessWidget {
                   ],
                 ),
               ),
+              LangToggle(onChanged: () {}, onSelect: (l) => s.setLang(l)),
+              const SizedBox(width: 8),
               const NetworkPill(label: 'Devnet'),
               if (showHeaderCreate) ...[
                 const SizedBox(width: 8),
@@ -304,7 +307,7 @@ class GroupsTab extends StatelessWidget {
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
                   onPressed: onCreateGroup,
                   icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Nuevo bote', style: TextStyle(fontSize: 13)),
+                  label: Text(L10n.t('Nuevo bote', 'New pot'), style: const TextStyle(fontSize: 13)),
                 ),
               ],
             ],
@@ -314,7 +317,7 @@ class GroupsTab extends StatelessWidget {
           const SizedBox(height: 30),
           Row(
             children: [
-              const Text('Tus botes', style: sectionTitleStyle),
+              Text(L10n.t('Tus botes', 'Your pots'), style: sectionTitleStyle),
               const SizedBox(width: 8),
               Text(
                 '${s.groups.length}',
@@ -335,13 +338,16 @@ class GroupsTab extends StatelessWidget {
                 children: [
                   const Icon(Icons.savings_outlined, size: 38, color: textMuted),
                   const SizedBox(height: 10),
-                  const Text(
-                    'Aún no tienes botes activos.\nCrea uno para organizar tu próximo plan y poner a rendir las cuotas.',
+                  Text(
+                    L10n.t(
+                      'Aún no tienes botes activos.\nCrea uno para organizar tu próximo plan y poner a rendir las cuotas.',
+                      'No active pots yet.\nCreate one to organize your next plan and earn yield on deposits.',
+                    ),
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: textSecondary, height: 1.4),
+                    style: const TextStyle(color: textSecondary, height: 1.4),
                   ),
                   const SizedBox(height: 14),
-                  FilledButton.icon(onPressed: onCreateGroup, icon: const Icon(Icons.add_rounded), label: const Text('Crear primer bote')),
+                  FilledButton.icon(onPressed: onCreateGroup, icon: const Icon(Icons.add_rounded), label: Text(L10n.t('Crear primer bote', 'Create first pot'))),
                 ],
               ),
             )
@@ -390,7 +396,7 @@ class GroupsTab extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text(live ? 'BALANCE EN DEVNET' : 'PATRIMONIO TOTAL', style: overlineStyle)),
+              Expanded(child: Text(live ? L10n.t('BALANCE EN DEVNET', 'DEVNET BALANCE') : L10n.t('PATRIMONIO TOTAL', 'TOTAL BALANCE'), style: overlineStyle)),
               if (live)
                 Pill(
                   s.walletProvider ?? (s.custodial ? 'Pernil' : 'Wallet'),
@@ -417,12 +423,12 @@ class GroupsTab extends StatelessWidget {
                 style: tabularStyle.copyWith(color: yieldMint, fontSize: 13.5, fontWeight: FontWeight.w600),
               ),
               const SizedBox(width: 6),
-              const Flexible(
+              Flexible(
                 child: Text(
-                  'rendimiento acumulado',
+                  L10n.t('rendimiento acumulado', 'total yield'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: textSecondary, fontSize: 13.5),
+                  style: const TextStyle(color: textSecondary, fontSize: 13.5),
                 ),
               ),
             ],
@@ -435,14 +441,14 @@ class GroupsTab extends StatelessWidget {
               children: [
                 Expanded(
                   child: _HeroStat(
-                    label: live ? 'Disponible · ${s.solBalance.toStringAsFixed(3)} SOL' : 'Disponible',
+                    label: live ? '${L10n.t('Disponible', 'Available')} · ${s.solBalance.toStringAsFixed(3)} SOL' : L10n.t('Disponible', 'Available'),
                     value: usd(availableUsd),
                   ),
                 ),
                 Container(width: 1, color: borderSubtle, margin: const EdgeInsets.symmetric(horizontal: 14)),
                 Expanded(
                   child: _HeroStat(
-                    label: 'En botes · $groupCount',
+                    label: '${L10n.t('En botes', 'In pots')} · $groupCount',
                     value: usd(displayLocked),
                     valueColor: yieldMint,
                   ),
@@ -467,15 +473,15 @@ class GroupsTab extends StatelessWidget {
                   Expanded(
                     child: Text(
                       needsGas
-                          ? 'Tu wallet necesita un poco de SOL para pagar comisiones en Devnet.'
-                          : 'Pide USDC de prueba en el faucet para aportar a un bote.',
+                          ? L10n.t('Tu wallet necesita un poco de SOL para pagar comisiones en Devnet.', 'Your wallet needs a bit of SOL to pay Devnet fees.')
+                          : L10n.t('Pide USDC de prueba en el faucet para aportar a un bote.', 'Request test USDC from the faucet to contribute to a pot.'),
                       style: const TextStyle(color: textSecondary, fontSize: 12.5, height: 1.4),
                     ),
                   ),
                   TextButton(
                     style: TextButton.styleFrom(minimumSize: const Size(0, 32), padding: const EdgeInsets.symmetric(horizontal: 8)),
                     onPressed: () => _openFaucetModal(context),
-                    child: const Text('Pedir', style: TextStyle(color: yieldMint, fontWeight: FontWeight.w700)),
+                    child: Text(L10n.t('Pedir', 'Request'), style: const TextStyle(color: yieldMint, fontWeight: FontWeight.w700)),
                   ),
                 ],
               ),
@@ -492,14 +498,14 @@ class GroupsTab extends StatelessWidget {
                 children: live
                     ? [
                         _ActionCircle(icon: Icons.water_drop_rounded, label: 'Faucet', primary: true, onTap: () => _openFaucetModal(context)),
-                        _ActionCircle(icon: Icons.qr_code_rounded, label: 'Recibir', onTap: () => _receive(context)),
-                        _ActionCircle(icon: Icons.qr_code_scanner_rounded, label: 'Unirme', onTap: () => _openJoinModal(context)),
-                        _ActionCircle(icon: Icons.refresh_rounded, label: 'Actualizar', onTap: () => _refreshBalance(context)),
+                        _ActionCircle(icon: Icons.qr_code_rounded, label: L10n.t('Recibir', 'Receive'), onTap: () => _receive(context)),
+                        _ActionCircle(icon: Icons.qr_code_scanner_rounded, label: L10n.t('Unirme', 'Join'), onTap: () => _openJoinModal(context)),
+                        _ActionCircle(icon: Icons.refresh_rounded, label: L10n.t('Actualizar', 'Refresh'), onTap: () => _refreshBalance(context)),
                       ]
                     : [
-                        _ActionCircle(icon: Icons.add_rounded, label: 'Recargar', primary: true, onTap: () => _addFunds(context)),
-                        _ActionCircle(icon: Icons.qr_code_rounded, label: 'Recibir', onTap: () => _receive(context)),
-                        _ActionCircle(icon: Icons.qr_code_scanner_rounded, label: 'Unirme', onTap: () => _openJoinModal(context)),
+                        _ActionCircle(icon: Icons.add_rounded, label: L10n.t('Recargar', 'Top up'), primary: true, onTap: () => _addFunds(context)),
+                        _ActionCircle(icon: Icons.qr_code_rounded, label: L10n.t('Recibir', 'Receive'), onTap: () => _receive(context)),
+                        _ActionCircle(icon: Icons.qr_code_scanner_rounded, label: L10n.t('Unirme', 'Join'), onTap: () => _openJoinModal(context)),
                       ],
               ),
             ),
@@ -513,10 +519,10 @@ class GroupsTab extends StatelessWidget {
   Future<void> _refreshBalance(BuildContext context) async {
     final s = Store.of(context);
     if (!s.live) return;
-    snack(context, 'Actualizando saldos y botes…');
+    snack(context, L10n.t('Actualizando saldos y botes…', 'Refreshing balances and pots…'));
     await s.refreshAll();
     if (context.mounted && s.backendStatus == BackendStatus.online) {
-      snack(context, 'Actualizado: ${usd(s.usdcBalance)} · ${s.solBalance.toStringAsFixed(4)} SOL');
+      snack(context, '${L10n.t('Actualizado', 'Updated')}: ${usd(s.usdcBalance)} · ${s.solBalance.toStringAsFixed(4)} SOL');
     }
   }
 
@@ -549,9 +555,9 @@ class GroupsTab extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const ModalHeader(
-                title: 'Faucet Devnet',
-                subtitle: 'Fondos de prueba reales en Solana Devnet (sin valor comercial)',
+              ModalHeader(
+                title: L10n.t('Faucet Devnet', 'Devnet Faucet'),
+                subtitle: L10n.t('Fondos de prueba reales en Solana Devnet (sin valor comercial)', 'Real test funds on Solana Devnet (no commercial value)'),
               ),
               const SizedBox(height: 16),
               SizedBox(
@@ -561,7 +567,7 @@ class GroupsTab extends StatelessWidget {
                   icon: loadingCurrency == 'USDC'
                       ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
                       : const Icon(Icons.toll_rounded, size: 19),
-                  label: Text(loadingCurrency == 'USDC' ? 'Enviando USDC…' : 'Recibir USDC de prueba'),
+                  label: Text(loadingCurrency == 'USDC' ? L10n.t('Enviando USDC…', 'Sending USDC…') : L10n.t('Recibir USDC de prueba', 'Get test USDC')),
                 ),
               ),
               const SizedBox(height: 10),
@@ -572,7 +578,7 @@ class GroupsTab extends StatelessWidget {
                   icon: loadingCurrency == 'SOL'
                       ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: textPrimary))
                       : const Icon(Icons.water_drop_outlined, size: 19),
-                  label: Text(loadingCurrency == 'SOL' ? 'Enviando SOL…' : 'Recibir SOL para comisiones'),
+                  label: Text(loadingCurrency == 'SOL' ? L10n.t('Enviando SOL…', 'Sending SOL…') : L10n.t('Recibir SOL para comisiones', 'Get SOL for fees')),
                 ),
               ),
               if (err != null) ...[
@@ -582,19 +588,19 @@ class GroupsTab extends StatelessWidget {
               const SizedBox(height: 14),
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      '¿Necesitas más SOL? Usa el faucet oficial de Solana.',
-                      style: TextStyle(color: textMuted, fontSize: 12),
+                      L10n.t('¿Necesitas más SOL? Usa el faucet oficial de Solana.', 'Need more SOL? Use the official Solana faucet.'),
+                      style: const TextStyle(color: textMuted, fontSize: 12),
                     ),
                   ),
                   TextButton(
                     onPressed: () {
                       Clipboard.setData(ClipboardData(text: s.wallet));
                       SolanaWeb.openUrl('https://faucet.solana.com');
-                      snack(context, 'Dirección copiada · pégala en faucet.solana.com');
+                      snack(context, L10n.t('Dirección copiada · pégala en faucet.solana.com', 'Address copied · paste it on faucet.solana.com'));
                     },
-                    child: const Text('Abrir faucet', style: TextStyle(fontSize: 12.5)),
+                    child: Text(L10n.t('Abrir faucet', 'Open faucet'), style: const TextStyle(fontSize: 12.5)),
                   ),
                 ],
               ),
@@ -613,7 +619,7 @@ class GroupsTab extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const ModalHeader(title: 'Recargar dólares (USDC)', subtitle: 'Transferencia o tarjeta al instante · Comisión \$0 (demo)'),
+          ModalHeader(title: L10n.t('Recargar dólares (USDC)', 'Top up (USDC)'), subtitle: L10n.t('Transferencia o tarjeta al instante · Comisión \$0 (demo)', 'Instant transfer or card · \$0 fee (demo)')),
           const SizedBox(height: 18),
           Row(
             children: [
@@ -626,7 +632,7 @@ class GroupsTab extends StatelessWidget {
                       onPressed: () {
                         s.addFunds(v.toDouble());
                         Navigator.pop(c);
-                        snack(context, 'Listo: +\$$v.00 USDC agregados a tu saldo');
+                        snack(context, L10n.t('Listo: +\$$v.00 USDC agregados a tu saldo', 'Done: +\$$v.00 USDC added to your balance'));
                       },
                       child: Text('\$$v', style: tabularStyle.copyWith(fontWeight: FontWeight.w700)),
                     ),
@@ -642,16 +648,16 @@ class GroupsTab extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: borderSubtle),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.credit_card_rounded, color: textSecondary),
-                SizedBox(width: 12),
+                const Icon(Icons.credit_card_rounded, color: textSecondary),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Tarjeta •••• 4242', style: TextStyle(fontWeight: FontWeight.w600)),
-                      Text('Comisión \$0 · Gas \$0 (simulado)', style: TextStyle(color: textSecondary, fontSize: 12)),
+                      Text(L10n.t('Tarjeta •••• 4242', 'Card •••• 4242'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                      Text(L10n.t('Comisión \$0 · Gas \$0 (simulado)', '\$0 fee · \$0 gas (simulated)'), style: const TextStyle(color: textSecondary, fontSize: 12)),
                     ],
                   ),
                 ),
@@ -670,7 +676,7 @@ class GroupsTab extends StatelessWidget {
       builder: (c) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const ModalHeader(title: 'Recibir dólares (USDC)', subtitle: 'Red Solana · Sin frases semilla · Gas \$0'),
+          ModalHeader(title: L10n.t('Recibir dólares (USDC)', 'Receive (USDC)'), subtitle: L10n.t('Red Solana · Sin frases semilla · Gas \$0', 'Solana Network · No seed phrases · \$0 gas')),
           const SizedBox(height: 18),
           FakeQr('solana:${s.wallet}?spl-token=USDC', size: 172),
           const SizedBox(height: 14),
@@ -693,10 +699,10 @@ class GroupsTab extends StatelessWidget {
             child: FilledButton.icon(
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: s.wallet));
-                snack(context, 'Dirección copiada al portapapeles');
+                snack(context, L10n.t('Dirección copiada al portapapeles', 'Address copied to clipboard'));
               },
               icon: const Icon(Icons.copy_rounded, size: 18),
-              label: const Text('Copiar dirección'),
+              label: Text(L10n.t('Copiar dirección', 'Copy address')),
             ),
           ),
         ],
@@ -779,14 +785,14 @@ class GroupsTab extends StatelessWidget {
           Future<void> joinNow() async {
             if (!s.live) {
               final g = s.joinByCode(ctl.text);
-              if (g == null) return set(() => err = 'El código debe tener 6 letras o números');
+              if (g == null) return set(() => err = L10n.t('El código debe tener 6 letras o números', 'Code must be 6 letters or numbers'));
               Navigator.pop(c);
               Navigator.push(context, MaterialPageRoute(builder: (_) => GroupScreen(g)));
               return;
             }
             final code = extractCode(ctl.text);
             if (!RegExp(r'^[A-Z0-9]{6}$').hasMatch(code)) {
-              return set(() => err = 'El código debe tener 6 letras o números');
+              return set(() => err = L10n.t('El código debe tener 6 letras o números', 'Code must be 6 letters or numbers'));
             }
             set(() {
               joining = true;
@@ -817,14 +823,14 @@ class GroupsTab extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const ModalHeader(title: 'Unirme a un bote', subtitle: 'Ingresa el código de 6 caracteres o pega el enlace'),
+              ModalHeader(title: L10n.t('Unirme a un bote', 'Join a pot'), subtitle: L10n.t('Ingresa el código de 6 caracteres o pega el enlace', 'Enter the 6-character code or paste the link')),
               const SizedBox(height: 14),
               SizedBox(
                 width: double.infinity,
                 child: SegmentedButton<int>(
-                  segments: const [
-                    ButtonSegment(value: 0, icon: Icon(Icons.pin_outlined, size: 17), label: Text('Código / Enlace')),
-                    ButtonSegment(value: 1, icon: Icon(Icons.qr_code_scanner_rounded, size: 17), label: Text('Escanear QR')),
+                  segments: [
+                    ButtonSegment(value: 0, icon: const Icon(Icons.pin_outlined, size: 17), label: Text(L10n.t('Código / Enlace', 'Code / Link'))),
+                    ButtonSegment(value: 1, icon: const Icon(Icons.qr_code_scanner_rounded, size: 17), label: Text(L10n.t('Escanear QR', 'Scan QR'))),
                   ],
                   selected: {mode},
                   onSelectionChanged: (v) => set(() => mode = v.first),
@@ -836,8 +842,8 @@ class GroupsTab extends StatelessWidget {
                   controller: ctl,
                   textCapitalization: TextCapitalization.characters,
                   decoration: InputDecoration(
-                    labelText: 'Código de 6 caracteres',
-                    hintText: 'Ej. SOFI26',
+                    labelText: L10n.t('Código de 6 caracteres', '6-character code'),
+                    hintText: L10n.t('Ej. SOFI26', 'e.g. SOFI26'),
                     errorText: err,
                     suffixIcon: !s.live
                         ? TextButton(
@@ -845,10 +851,10 @@ class GroupsTab extends StatelessWidget {
                               ctl.text = 'SOFI26';
                               updateCode('SOFI26');
                             },
-                            child: const Text('Probar SOFI26', style: TextStyle(color: yieldMint, fontSize: 12)),
+                            child: Text(L10n.t('Probar SOFI26', 'Try SOFI26'), style: const TextStyle(color: yieldMint, fontSize: 12)),
                           )
                         : IconButton(
-                            tooltip: 'Pegar',
+                            tooltip: L10n.t('Pegar', 'Paste'),
                             icon: const Icon(Icons.content_paste_rounded, size: 18),
                             onPressed: () async {
                               final data = await Clipboard.getData('text/plain');
@@ -864,11 +870,11 @@ class GroupsTab extends StatelessWidget {
                 ),
                 if (previewLoading) ...[
                   const SizedBox(height: 14),
-                  const Row(
+                  Row(
                     children: [
-                      SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                      SizedBox(width: 10),
-                      Text('Buscando bote…', style: TextStyle(color: textSecondary, fontSize: 13)),
+                      const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                      const SizedBox(width: 10),
+                      Text(L10n.t('Buscando bote…', 'Finding pot…'), style: const TextStyle(color: textSecondary, fontSize: 13)),
                     ],
                   ),
                 ],
@@ -891,12 +897,12 @@ class GroupsTab extends StatelessWidget {
                             children: [
                               Text(prevName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                               Text(
-                                'Aporte ${usd(prevQuota, 0)} $prevCurrency · ${(prevPenalty * 100).round()}% retención · $prevProtocol',
+                                '${L10n.t('Aporte', 'Quota')} ${usd(prevQuota, 0)} $prevCurrency · ${(prevPenalty * 100).round()}% ${L10n.t('retención', 'penalty')} · $prevProtocol',
                                 style: const TextStyle(color: textSecondary, fontSize: 12),
                               ),
                               if (livePreview != null && (livePreview!['creatorName'] as String?)?.isNotEmpty == true)
                                 Text(
-                                  'Organiza ${livePreview!['creatorName']} · ${livePreview!['memberCount']} integrantes',
+                                  '${L10n.t('Organiza', 'Host')} ${livePreview!['creatorName']} · ${livePreview!['memberCount']} ${L10n.t('integrantes', 'members')}',
                                   style: const TextStyle(color: textMuted, fontSize: 11.5),
                                 ),
                             ],
@@ -915,10 +921,10 @@ class GroupsTab extends StatelessWidget {
                         ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
                         : Text(
                             prevName == null
-                                ? 'Unirme al bote'
+                                ? L10n.t('Unirme al bote', 'Join pot')
                                 : (preview != null && !preview!.id.startsWith('preview_'))
-                                ? 'Abrir $prevName'
-                                : 'Unirme a $prevName',
+                                ? '${L10n.t('Abrir', 'Open')} $prevName'
+                                : '${L10n.t('Unirme a', 'Join')} $prevName',
                           ),
                   ),
                 ),
@@ -938,10 +944,10 @@ class GroupsTab extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                       if (s.live) ...[
-                        const Text(
-                          'Escanea el QR con la cámara de tu teléfono o pega el enlace de invitación.',
+                        Text(
+                          L10n.t('Escanea el QR con la cámara de tu teléfono o pega el enlace de invitación.', 'Scan the QR with your phone camera or paste the invite link.'),
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: textSecondary, fontSize: 12.5),
+                          style: const TextStyle(color: textSecondary, fontSize: 12.5),
                         ),
                         const SizedBox(height: 12),
                         SizedBox(
@@ -951,7 +957,7 @@ class GroupsTab extends StatelessWidget {
                               final data = await Clipboard.getData('text/plain');
                               final text = data?.text?.trim() ?? '';
                               if (text.isEmpty) {
-                                if (context.mounted) snack(context, 'No hay ningún enlace o código en el portapapeles');
+                                if (context.mounted) snack(context, L10n.t('No hay ningún enlace o código en el portapapeles', 'No link or code in clipboard'));
                                 return;
                               }
                               ctl.text = text;
@@ -959,7 +965,7 @@ class GroupsTab extends StatelessWidget {
                               updateCode(text);
                             },
                             icon: const Icon(Icons.content_paste_rounded, size: 18),
-                            label: const Text('Pegar enlace o código'),
+                            label: Text(L10n.t('Pegar enlace o código', 'Paste link or code')),
                           ),
                         ),
                       ] else ...[
@@ -973,7 +979,7 @@ class GroupsTab extends StatelessWidget {
                               updateCode('SOFI26');
                             },
                             icon: const Icon(Icons.qr_code_rounded, size: 18),
-                            label: const Text('Probar con invitación de ejemplo'),
+                            label: Text(L10n.t('Probar con invitación de ejemplo', 'Try sample invite')),
                           ),
                         ),
                       ],
@@ -1008,20 +1014,20 @@ class _RecentActivityPanel extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Expanded(
-                child: Text('Actividad reciente', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              Expanded(
+                child: Text(L10n.t('Actividad reciente', 'Recent activity'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
               ),
               if (onSeeAll != null)
                 TextButton(
                   style: TextButton.styleFrom(minimumSize: const Size(0, 28), padding: const EdgeInsets.symmetric(horizontal: 6)),
                   onPressed: onSeeAll,
-                  child: const Text('Ver todo', style: TextStyle(color: accentPrimary, fontSize: 12)),
+                  child: Text(L10n.t('Ver todo', 'See all'), style: const TextStyle(color: accentPrimary, fontSize: 12)),
                 ),
             ],
           ),
           const SizedBox(height: 10),
           if (s.feed.isEmpty)
-            const Text('Sin movimientos todavía.', style: TextStyle(color: textMuted, fontSize: 13))
+            Text(L10n.t('Sin movimientos todavía.', 'No activity yet.'), style: const TextStyle(color: textMuted, fontSize: 13))
           else
             for (final a in s.feed.take(6))
               Padding(
@@ -1056,7 +1062,7 @@ class _RecentActivityPanel extends StatelessWidget {
                           ),
                           if (a.explorerUrl != null)
                             IconButton(
-                              tooltip: 'Ver TX en Solana Explorer',
+                              tooltip: L10n.t('Ver TX en Solana Explorer', 'View TX on Solana Explorer'),
                               visualDensity: VisualDensity.compact,
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
@@ -1110,7 +1116,7 @@ class GroupCard extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         g.settled != null
-                            ? 'Repartido: ${usd(g.settled!.perAttendee)} c/u · ${g.protocol}'
+                            ? '${L10n.t('Repartido', 'Split')}: ${usd(g.settled!.perAttendee)} ${L10n.t('c/u', 'ea.')} · ${g.protocol}'
                             : '${formatCountdown(g.date)} · ${g.protocol} ${(g.apy * 100).toStringAsFixed(1)}%',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1121,13 +1127,13 @@ class GroupCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 if (g.settled != null)
-                  const Pill('Liquidado', textSecondary)
+                  Pill(L10n.t('Liquidado', 'Settled'), textSecondary)
                 else if (g.checkInOpen && mine == MStatus.paid)
-                  const Pill('Confirmar llegada', statusInfo)
+                  Pill(L10n.t('Confirmar llegada', 'Check in'), statusInfo)
                 else if (mine == MStatus.invited)
-                  const Pill('Aporte pendiente', statusWarn)
+                  Pill(L10n.t('Aporte pendiente', 'Pending deposit'), statusWarn)
                 else
-                  const Pill('Rindiendo', yieldMint),
+                  Pill(L10n.t('Rindiendo', 'Earning'), yieldMint),
               ],
             ),
             const SizedBox(height: 18),
@@ -1191,14 +1197,16 @@ class GroupCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    flakers > 0 ? '${g.committed}/${g.members.length} activos · $flakers baja(s)' : '${g.committed}/${g.members.length} aportaron',
+                    flakers > 0
+                        ? '${g.committed}/${g.members.length} ${L10n.t('activos', 'active')} · $flakers ${L10n.t('baja(s)', 'no-show(s)')}'
+                        : '${g.committed}/${g.members.length} ${L10n.t('aportaron', 'deposited')}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: textMuted, fontSize: 12),
                   ),
                 ),
                 const SizedBox(width: 8),
-                Pill('Garantía ${(g.penalty * 100).round()}%', flakers > 0 ? statusWarn : textSecondary, icon: Icons.shield_outlined),
+                Pill('${L10n.t('Garantía', 'Stake')} ${(g.penalty * 100).round()}%', flakers > 0 ? statusWarn : textSecondary, icon: Icons.shield_outlined),
               ],
             ),
             if (g.settled == null && (pendingVotes > 0 || pendingApprovals > 0)) ...[
@@ -1209,13 +1217,13 @@ class GroupCard extends StatelessWidget {
                 children: [
                   if (pendingVotes > 0)
                     Pill(
-                      pendingVotes == 1 ? '1 votación pendiente' : '$pendingVotes votaciones pendientes',
+                      pendingVotes == 1 ? L10n.t('1 votación pendiente', '1 pending vote') : '$pendingVotes ${L10n.t('votaciones pendientes', 'pending votes')}',
                       accentPrimary,
                       icon: Icons.how_to_vote_outlined,
                     ),
                   if (pendingApprovals > 0)
                     Pill(
-                      pendingApprovals == 1 ? '1 gasto por aprobar' : '$pendingApprovals gastos por aprobar',
+                      pendingApprovals == 1 ? L10n.t('1 gasto por aprobar', '1 expense to approve') : '$pendingApprovals ${L10n.t('gastos por aprobar', 'expenses to approve')}',
                       statusWarn,
                       icon: Icons.receipt_long_outlined,
                     ),
@@ -1285,7 +1293,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     final wide = MediaQuery.sizeOf(context).width >= 900;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Nuevo bote')),
+      appBar: AppBar(title: Text(L10n.t('Nuevo bote', 'New pot'))),
       body: SafeArea(
         child: ResponsiveCenter(
           maxWidth: wide ? 960 : 620,
@@ -1313,7 +1321,11 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       children: [
         Row(
           children: [
-            for (final (i, label) in [(0, '1. Plan'), (1, '2. Reglas'), (2, s.live ? '3. Resumen' : '3. Invitados')])
+            for (final (i, label) in [
+              (0, L10n.t('1. Plan', '1. Plan')),
+              (1, L10n.t('2. Reglas', '2. Rules')),
+              (2, s.live ? L10n.t('3. Resumen', '3. Summary') : L10n.t('3. Invitados', '3. Guests')),
+            ])
               Expanded(
                 child: Padding(
                   padding: EdgeInsets.only(right: i == 2 ? 0 : 8),
@@ -1352,7 +1364,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
               OutlinedButton(
                 style: OutlinedButton.styleFrom(minimumSize: const Size(100, 48)),
                 onPressed: _creating ? null : () => setState(() => _step--),
-                child: const Text('Atrás'),
+                child: Text(L10n.t('Atrás', 'Back')),
               ),
               const SizedBox(width: 10),
             ],
@@ -1362,7 +1374,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                     ? null
                     : () {
                         if (_step == 0) {
-                          if (_name.text.trim().isEmpty) return setState(() => _nameErr = 'Escribe un nombre para el bote');
+                          if (_name.text.trim().isEmpty) return setState(() => _nameErr = L10n.t('Escribe un nombre para el bote', 'Enter a pot name'));
                           return setState(() => _step = 1);
                         }
                         if (_step == 1) return setState(() => _step = 2);
@@ -1384,7 +1396,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                       },
                 child: _creating
                     ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
-                    : Text(_step < 2 ? 'Siguiente' : 'Crear bote e invitar'),
+                    : Text(_step < 2 ? L10n.t('Siguiente', 'Next') : L10n.t('Crear bote e invitar', 'Create pot & invite')),
               ),
             ),
           ],
@@ -1397,7 +1409,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     key: const ValueKey(0),
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Text('Elige un tipo de plan', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+      Text(L10n.t('Elige un tipo de plan', 'Choose a plan type'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
       const SizedBox(height: 10),
       Wrap(
         spacing: 8,
@@ -1410,7 +1422,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
               selected: _kind == e,
               onSelected: (_) => setState(() {
                 _kind = e;
-                if (_name.text.trim().isEmpty) _name.text = '$label con amigos';
+                if (_name.text.trim().isEmpty) _name.text = L10n.t('$label con amigos', '$label with friends');
                 _nameErr = null;
               }),
             ),
@@ -1419,7 +1431,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       const SizedBox(height: 16),
       TextField(
         controller: _name,
-        decoration: InputDecoration(labelText: 'Nombre del bote', hintText: 'Ej. Finde en la playa', errorText: _nameErr),
+        decoration: InputDecoration(labelText: L10n.t('Nombre del bote', 'Pot name'), hintText: L10n.t('Ej. Finde en la playa', 'e.g. Beach weekend'), errorText: _nameErr),
         onChanged: (_) {
           if (_nameErr != null) setState(() => _nameErr = null);
         },
@@ -1428,7 +1440,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       Card(
         child: ListTile(
           leading: const Icon(Icons.event_rounded, color: yieldMint),
-          title: const Text('Fecha del plan'),
+          title: Text(L10n.t('Fecha del plan', 'Plan date')),
           subtitle: Text(formatCountdown(_date), style: const TextStyle(color: textSecondary, fontSize: 12)),
           trailing: Text('${_date.day}/${_date.month}/${_date.year}', style: tabularStyle.copyWith(fontWeight: FontWeight.w700)),
           onTap: () async {
@@ -1448,7 +1460,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         children: [
           for (final d in [7, 15, 30, 60])
             ActionChip(
-              label: Text('En $d días'),
+              label: Text(L10n.t('En $d días', 'In $d days')),
               onPressed: () => setState(() => _date = DateTime.now().add(Duration(days: d))),
             ),
         ],
@@ -1460,7 +1472,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     key: const ValueKey(1),
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      _section('Cuota por persona', '${usd(_quota, 0)} $_currency'),
+      _section(L10n.t('Cuota por persona', 'Quota per person'), '${usd(_quota, 0)} $_currency'),
       Wrap(
         spacing: 8,
         children: [
@@ -1470,20 +1482,20 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       ),
       Slider(value: _quota, min: 10, max: 500, divisions: 49, onChanged: (v) => setState(() => _quota = v)),
       if (s.live) ...[
-        _section('Moneda del depósito en Solana', _currency),
+        _section(L10n.t('Moneda del depósito en Solana', 'Solana deposit currency'), _currency),
         SizedBox(
           width: double.infinity,
           child: SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'USDC', label: Text('USDC (estable)')),
-              ButtonSegment(value: 'SOL', label: Text('SOL nativo')),
+            segments: [
+              ButtonSegment(value: 'USDC', label: Text(L10n.t('USDC (estable)', 'USDC (stable)'))),
+              ButtonSegment(value: 'SOL', label: Text(L10n.t('SOL nativo', 'Native SOL'))),
             ],
             selected: {_currency},
             onSelectionChanged: (v) => setState(() => _currency = v.first),
           ),
         ),
       ],
-      _section('Penalización por cancelar', '${(_penalty * 100).round()}% de la cuota'),
+      _section(L10n.t('Penalización por cancelar', 'Cancellation penalty'), '${(_penalty * 100).round()}% ${L10n.t('de la cuota', 'of quota')}'),
       Slider(value: _penalty, divisions: 10, onChanged: (v) => setState(() => _penalty = v)),
       Container(
         padding: const EdgeInsets.all(12),
@@ -1494,18 +1506,18 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         ),
         child: Text(
           _penalty == 0
-              ? 'Sin penalización: cualquiera puede cancelar sin dejar garantía al grupo.'
-              : 'Si alguien cancela, ${usd(_quota * _penalty)} se reparten entre quienes sí asisten.',
+              ? L10n.t('Sin penalización: cualquiera puede cancelar sin dejar garantía al grupo.', 'No penalty: anyone can cancel without leaving a stake.')
+              : L10n.t('Si alguien cancela, ${usd(_quota * _penalty)} se reparten entre quienes sí asisten.', 'If someone cancels, ${usd(_quota * _penalty)} is split among attendees.'),
           style: TextStyle(color: _penalty == 0 ? statusWarn : textSecondary, fontSize: 12.5),
         ),
       ),
-      _section('Estrategia de rendimiento', '+${usd(projected)} est.'),
+      _section(L10n.t('Estrategia de rendimiento', 'Yield strategy'), '+${usd(projected)} est.'),
       SizedBox(
         width: double.infinity,
         child: SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: 'Lulo', label: Text('Lulo · 6.5% anual')),
-            ButtonSegment(value: 'Kamino', label: Text('Kamino · 7.8% anual')),
+          segments: [
+            ButtonSegment(value: 'Lulo', label: Text(L10n.t('Lulo · 6.5% anual', 'Lulo · 6.5% APY'))),
+            ButtonSegment(value: 'Kamino', label: Text(L10n.t('Kamino · 7.8% anual', 'Kamino · 7.8% APY'))),
           ],
           selected: {_protocol},
           onSelectionChanged: (v) => setState(() => _protocol = v.first),
@@ -1528,14 +1540,17 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: borderSubtle),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.qr_code_2_rounded, color: yieldMint, size: 28),
-                SizedBox(width: 12),
+                const Icon(Icons.qr_code_2_rounded, color: yieldMint, size: 28),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Al crear el bote se creará su bóveda en Solana Devnet y obtendrás un código y enlace QR para compartir por WhatsApp.',
-                    style: TextStyle(color: textSecondary, fontSize: 13, height: 1.4),
+                    L10n.t(
+                      'Al crear el bote se creará su bóveda en Solana Devnet y obtendrás un código y enlace QR para compartir por WhatsApp.',
+                      'Creating the pot initializes its Solana Devnet vault and gives you a code and QR link to share.',
+                    ),
+                    style: const TextStyle(color: textSecondary, fontSize: 13, height: 1.4),
                   ),
                 ),
               ],
@@ -1548,11 +1563,11 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Resumen del bote', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                  Text(L10n.t('Resumen del bote', 'Pot summary'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                   const SizedBox(height: 10),
-                  _sumRow('Cuota por persona', '${usd(_quota, 0)} $_currency'),
-                  _sumRow('Regla anti-cancelación', '${(_penalty * 100).round()}% (${usd(_quota * _penalty)} al grupo)'),
-                  _sumRow('Estrategia', '$_protocol (${_protocol == 'Kamino' ? '7.8' : '6.5'}% anual)', color: yieldMint),
+                  _sumRow(L10n.t('Cuota por persona', 'Quota per person'), '${usd(_quota, 0)} $_currency'),
+                  _sumRow(L10n.t('Regla anti-cancelación', 'No-show penalty'), '${(_penalty * 100).round()}% (${usd(_quota * _penalty)} ${L10n.t('al grupo', 'to group')})'),
+                  _sumRow(L10n.t('Estrategia', 'Strategy'), '$_protocol (${_protocol == 'Kamino' ? '7.8' : '6.5'}% ${L10n.t('anual', 'APY')})', color: yieldMint),
                 ],
               ),
             ),
@@ -1566,7 +1581,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       key: const ValueKey(2),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _section('Invitar amigos', '${_invite.length} seleccionados'),
+        _section(L10n.t('Invitar amigos', 'Invite friends'), '${_invite.length} ${L10n.t('seleccionados', 'selected')}'),
         const SizedBox(height: 4),
         Wrap(
           spacing: 8,
@@ -1586,11 +1601,11 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
           child: SwitchListTile(
             value: _payNow && hasFunds,
             onChanged: hasFunds ? (v) => setState(() => _payNow = v) : null,
-            title: Text('Aportar mi cuota al crear (${usd(_quota, 0)} USDC)', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+            title: Text(L10n.t('Aportar mi cuota al crear (${usd(_quota, 0)} USDC)', 'Pay my quota on create (${usd(_quota, 0)} USDC)'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
             subtitle: Text(
               hasFunds
-                  ? 'Disponible: ${usd(s.balance)} · empieza a rendir desde el segundo 1'
-                  : 'Saldo insuficiente (${usd(s.balance)}). Puedes aportar luego dentro del bote.',
+                  ? L10n.t('Disponible: ${usd(s.balance)} · empieza a rendir desde el segundo 1', 'Available: ${usd(s.balance)} · starts earning immediately')
+                  : L10n.t('Saldo insuficiente (${usd(s.balance)}). Puedes aportar luego dentro del bote.', 'Insufficient balance (${usd(s.balance)}). You can deposit later inside the pot.'),
               style: const TextStyle(color: textSecondary, fontSize: 12),
             ),
           ),
@@ -1602,11 +1617,11 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Resumen del bote', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                Text(L10n.t('Resumen del bote', 'Pot summary'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                 const SizedBox(height: 10),
-                _sumRow('Meta total', '${usd(n * _quota, 0)} USDC ($n personas)'),
-                _sumRow('Regla anti-cancelación', '${(_penalty * 100).round()}% (${usd(_quota * _penalty)} al grupo)'),
-                _sumRow('Rendimiento estimado al día del plan', '+${usd(projected)} USDC', color: yieldMint),
+                _sumRow(L10n.t('Meta total', 'Total goal'), '${usd(n * _quota, 0)} USDC ($n ${L10n.t('personas', 'people')})'),
+                _sumRow(L10n.t('Regla anti-cancelación', 'No-show penalty'), '${(_penalty * 100).round()}% (${usd(_quota * _penalty)} ${L10n.t('al grupo', 'to group')})'),
+                _sumRow(L10n.t('Rendimiento estimado al día del plan', 'Est. yield by plan date'), '+${usd(projected)} USDC', color: yieldMint),
               ],
             ),
           ),
@@ -1625,9 +1640,9 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Vista previa en vivo',
-          style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w600),
+        Text(
+          L10n.t('Vista previa en vivo', 'Live preview'),
+          style: const TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 12),
         Container(
@@ -1645,11 +1660,11 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _name.text.trim().isEmpty ? 'Tu próximo plan' : _name.text.trim(),
+                          _name.text.trim().isEmpty ? L10n.t('Tu próximo plan', 'Your next plan') : _name.text.trim(),
                           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.3),
                         ),
                         Text(
-                          '${formatCountdown(_date)} · $_protocol ${(apy * 100).toStringAsFixed(1)}% anual',
+                          '${formatCountdown(_date)} · $_protocol ${(apy * 100).toStringAsFixed(1)}% ${L10n.t('anual', 'APY')}',
                           style: const TextStyle(color: textSecondary, fontSize: 12),
                         ),
                       ],
@@ -1659,7 +1674,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
               ),
               const SizedBox(height: 14),
               Text(usd(n * _quota), style: tabularStyle.copyWith(fontSize: 26, fontWeight: FontWeight.w800)),
-              Text('+${usd(projected)} rendimiento estimado · $n participantes', style: tabularStyle.copyWith(color: yieldMint, fontSize: 12.5)),
+              Text('+${usd(projected)} ${L10n.t('rendimiento estimado', 'est. yield')} · $n ${L10n.t('participantes', 'members')}', style: tabularStyle.copyWith(color: yieldMint, fontSize: 12.5)),
             ],
           ),
         ),
@@ -1724,7 +1739,7 @@ class _ActivityTabState extends State<ActivityTab> {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            const Text('Actividad', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
+            Text(L10n.t('Actividad', 'Activity'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
             const SizedBox(height: 12),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -1732,10 +1747,10 @@ class _ActivityTabState extends State<ActivityTab> {
                 spacing: 8,
                 children: [
                   for (final (k, label) in [
-                    ('all', 'Todo'),
-                    ('money', 'Aportes y yield'),
-                    ('decisions', 'Votos y gastos'),
-                    ('penalties', 'Cancelaciones'),
+                    ('all', L10n.t('Todo', 'All')),
+                    ('money', L10n.t('Aportes y yield', 'Deposits & yield')),
+                    ('decisions', L10n.t('Votos y gastos', 'Votes & expenses')),
+                    ('penalties', L10n.t('Cancelaciones', 'No-shows')),
                   ])
                     ChoiceChip(label: Text(label), selected: _filter == k, onSelected: (_) => setState(() => _filter = k)),
                 ],
@@ -1750,10 +1765,10 @@ class _ActivityTabState extends State<ActivityTab> {
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: borderSubtle),
                 ),
-                child: const Text(
-                  'Aún no hay movimientos en esta categoría.\nAquí verás aportes, votaciones y reembolsos.',
+                child: Text(
+                  L10n.t('Aún no hay movimientos en esta categoría.\nAquí verás aportes, votaciones y reembolsos.', 'No activity in this category yet.\nDeposits, votes, and refunds will appear here.'),
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: textSecondary, height: 1.4),
+                  style: const TextStyle(color: textSecondary, height: 1.4),
                 ),
               )
             else
@@ -1787,7 +1802,7 @@ class _ActivityTabState extends State<ActivityTab> {
                           ),
                           if (a.explorerUrl != null)
                             IconButton(
-                              tooltip: 'Ver TX en Solana Explorer',
+                              tooltip: L10n.t('Ver TX en Solana Explorer', 'View TX on Solana Explorer'),
                               onPressed: () => SolanaWeb.openUrl(a.explorerUrl!),
                               icon: const Icon(Icons.open_in_new_rounded, color: accentPrimary, size: 17),
                             ),
@@ -1814,10 +1829,10 @@ Color _activityColor(ActivityType t) => switch (t) {
 
 String _ago(DateTime t) {
   final d = DateTime.now().difference(t);
-  if (d.inMinutes < 1) return 'ahora';
-  if (d.inHours < 1) return 'hace ${d.inMinutes} min';
-  if (d.inDays < 1) return 'hace ${d.inHours} h';
-  return 'hace ${d.inDays} d';
+  if (d.inMinutes < 1) return L10n.t('ahora', 'now');
+  if (d.inHours < 1) return L10n.t('hace ${d.inMinutes} min', '${d.inMinutes}m ago');
+  if (d.inDays < 1) return L10n.t('hace ${d.inHours} h', '${d.inHours}h ago');
+  return L10n.t('hace ${d.inDays} d', '${d.inDays}d ago');
 }
 
 // ---------------- PERFIL ----------------
@@ -1858,7 +1873,7 @@ class ProfileTab extends StatelessWidget {
                       style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38), padding: const EdgeInsets.symmetric(horizontal: 12)),
                       onPressed: () => _editProfile(context, s),
                       icon: const Icon(Icons.edit_outlined, size: 16),
-                      label: const Text('Editar', style: TextStyle(fontSize: 12.5)),
+                      label: Text(L10n.t('Editar', 'Edit'), style: const TextStyle(fontSize: 12.5)),
                     ),
                   ],
                 ),
@@ -1867,11 +1882,11 @@ class ProfileTab extends StatelessWidget {
             const SizedBox(height: 12),
             Row(
               children: [
-                _statTile('Botes activos', '${s.activeGroupsCount}', textPrimary),
+                _statTile(L10n.t('Botes activos', 'Active pots'), '${s.activeGroupsCount}', textPrimary),
                 const SizedBox(width: 10),
-                _statTile('Rendimiento', '+${usd(s.totalYield, 4)}', yieldMint),
+                _statTile(L10n.t('Rendimiento', 'Yield'), '+${usd(s.totalYield, 4)}', yieldMint),
                 const SizedBox(width: 10),
-                _statTile('Asistencia', '${s.reliabilityScore}%', statusInfo),
+                _statTile(L10n.t('Asistencia', 'Attendance'), '${s.reliabilityScore}%', statusInfo),
               ],
             ),
             const SizedBox(height: 14),
@@ -1880,32 +1895,32 @@ class ProfileTab extends StatelessWidget {
                 children: [
                   ListTile(
                     leading: const Icon(Icons.account_balance_wallet_outlined),
-                    title: Text(s.custodial ? 'Cuenta Pernil (Solana)' : 'Tu cuenta (Solana)'),
+                    title: Text(s.custodial ? L10n.t('Cuenta Pernil (Solana)', 'Pernil Account (Solana)') : L10n.t('Tu cuenta (Solana)', 'Your account (Solana)')),
                     subtitle: Text(
                       s.live ? '$shortWallet · ${usd(s.usdcBalance)} · ${s.solBalance.toStringAsFixed(4)} SOL' : shortWallet,
                       style: monoStyle.copyWith(color: textSecondary, fontSize: 12.5),
                     ),
                     onTap: s.live && s.explorerUrl != null ? () => SolanaWeb.openUrl(s.explorerUrl!) : null,
                     trailing: IconButton(
-                      tooltip: 'Copiar dirección',
+                      tooltip: L10n.t('Copiar dirección', 'Copy address'),
                       icon: const Icon(Icons.copy_rounded, size: 19),
                       onPressed: () {
                         Clipboard.setData(ClipboardData(text: s.wallet));
-                        snack(context, 'Dirección copiada al portapapeles');
+                        snack(context, L10n.t('Dirección copiada al portapapeles', 'Address copied to clipboard'));
                       },
                     ),
                   ),
                   const Divider(indent: 52),
                   ListTile(
                     leading: const Icon(Icons.local_gas_station_outlined),
-                    title: const Text('Comisión de red'),
-                    trailing: const Pill('Gas \$0', yieldMint),
+                    title: Text(L10n.t('Comisión de red', 'Network fee')),
+                    trailing: Pill(L10n.t('Gas \$0', '\$0 Gas'), yieldMint),
                   ),
                   const Divider(indent: 52),
-                  const ListTile(
-                    leading: Icon(Icons.lock_outline_rounded),
-                    title: Text('Seguridad'),
-                    trailing: Pill('Sin frases semilla', textSecondary),
+                  ListTile(
+                    leading: const Icon(Icons.lock_outline_rounded),
+                    title: Text(L10n.t('Seguridad', 'Security')),
+                    trailing: Pill(L10n.t('Sin frases semilla', 'No seed phrases'), textSecondary),
                   ),
                 ],
               ),
@@ -1914,24 +1929,30 @@ class ProfileTab extends StatelessWidget {
             Card(
               child: Column(
                 children: [
+                  ListTile(
+                    leading: const Icon(Icons.language_rounded),
+                    title: Text(L10n.t('Idioma', 'Language')),
+                    trailing: LangToggle(onChanged: () {}, onSelect: (l) => s.setLang(l)),
+                  ),
+                  const Divider(indent: 52),
                   SwitchListTile(
                     value: s.faceIdPay,
                     onChanged: (v) => s.update(() => s.faceIdPay = v),
-                    title: const Text('Confirmar aportes con biometría'),
+                    title: Text(L10n.t('Confirmar aportes con biometría', 'Confirm deposits with biometrics')),
                     secondary: const Icon(Icons.fingerprint_rounded),
                   ),
                   const Divider(indent: 52),
                   SwitchListTile(
                     value: s.notifDeposits,
                     onChanged: (v) => s.update(() => s.notifDeposits = v),
-                    title: const Text('Avisos de aportes'),
+                    title: Text(L10n.t('Avisos de aportes', 'Deposit alerts')),
                     secondary: const Icon(Icons.notifications_active_outlined),
                   ),
                   const Divider(indent: 52),
                   SwitchListTile(
                     value: s.notifVotes,
                     onChanged: (v) => s.update(() => s.notifVotes = v),
-                    title: const Text('Avisos de votaciones'),
+                    title: Text(L10n.t('Avisos de votaciones', 'Vote alerts')),
                     secondary: const Icon(Icons.how_to_vote_outlined),
                   ),
                 ],
@@ -1943,50 +1964,50 @@ class ProfileTab extends StatelessWidget {
                 children: [
                   ListTile(
                     leading: const Icon(Icons.key_rounded),
-                    title: const Text('Respaldar clave de recuperación'),
+                    title: Text(L10n.t('Respaldar clave de recuperación', 'Back up recovery key')),
                     onTap: () => showDialog(
                       context: context,
                       builder: (c) => AlertDialog(
-                        title: const Text('Clave bajo tu control'),
+                        title: Text(L10n.t('Clave bajo tu control', 'Key under your control')),
                         content: Text(
                           s.live
                               ? (s.custodial
-                                    ? 'Tu cuenta usa una wallet custodiada cifrada en el servidor de Pernil sobre Solana Devnet.'
-                                    : 'Tu wallet externa (${s.walletProvider ?? 'Wallet'}) guarda tus claves; Pernil nunca accede a tu frase semilla.')
-                              : 'En producción puedes exportar tu clave de recuperación protegida en cualquier momento. En esta demo los fondos son simulados.',
+                                    ? L10n.t('Tu cuenta usa una wallet custodiada cifrada en el servidor de Pernil sobre Solana Devnet.', 'Your account uses an encrypted custodial wallet on Pernil\'s server over Solana Devnet.')
+                                    : L10n.t('Tu wallet externa (${s.walletProvider ?? 'Wallet'}) guarda tus claves; Pernil nunca accede a tu frase semilla.', 'Your external wallet (${s.walletProvider ?? 'Wallet'}) holds your keys; Pernil never accesses your seed phrase.'))
+                              : L10n.t('En producción puedes exportar tu clave de recuperación protegida en cualquier momento. En esta demo los fondos son simulados.', 'In production you can export your protected recovery key anytime. In this demo, funds are simulated.'),
                         ),
-                        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Entendido'))],
+                        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text(L10n.t('Entendido', 'Got it')))],
                       ),
                     ),
                   ),
                   const Divider(indent: 52),
                   ListTile(
                     leading: const Icon(Icons.code_rounded),
-                    title: const Text('Código público en GitHub'),
-                    onTap: () => snack(context, 'Proyecto 100% código abierto en Solana'),
+                    title: Text(L10n.t('Código público en GitHub', 'Open source on GitHub')),
+                    onTap: () => snack(context, L10n.t('Proyecto 100% código abierto en Solana', '100% open source project on Solana')),
                   ),
                   const Divider(indent: 52),
                   ListTile(
                     leading: const Icon(Icons.logout_rounded, color: statusDanger),
-                    title: const Text('Cerrar sesión', style: TextStyle(color: statusDanger)),
+                    title: Text(L10n.t('Cerrar sesión', 'Sign out'), style: const TextStyle(color: statusDanger)),
                     onTap: () => showDialog(
                       context: context,
                       builder: (c) => AlertDialog(
-                        title: const Text('¿Cerrar sesión?'),
+                        title: Text(L10n.t('¿Cerrar sesión?', 'Sign out?')),
                         content: Text(
                           s.live
-                              ? 'Tus botes y fondos en Solana Devnet quedan guardados en tu cuenta para cuando vuelvas.'
-                              : 'Esta maqueta guarda tus datos solo en memoria. Si sales, se reiniciarán los botes de prueba.',
+                              ? L10n.t('Tus botes y fondos en Solana Devnet quedan guardados en tu cuenta para cuando vuelvas.', 'Your pots and funds on Solana Devnet stay saved in your account.')
+                              : L10n.t('Esta maqueta guarda tus datos solo en memoria. Si sales, se reiniciarán los botes de prueba.', 'This demo stores data in memory only. Signing out resets test pots.'),
                         ),
                         actions: [
-                          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
+                          TextButton(onPressed: () => Navigator.pop(c), child: Text(L10n.t('Cancelar', 'Cancel'))),
                           FilledButton(
                             style: FilledButton.styleFrom(backgroundColor: statusDanger, foregroundColor: Colors.white),
                             onPressed: () {
                               Navigator.pop(c);
                               s.logout();
                             },
-                            child: const Text('Cerrar sesión'),
+                            child: Text(L10n.t('Cerrar sesión', 'Sign out')),
                           ),
                         ],
                       ),
@@ -2044,13 +2065,13 @@ class ProfileTab extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const ModalHeader(title: 'Editar perfil'),
+            ModalHeader(title: L10n.t('Editar perfil', 'Edit profile')),
             const SizedBox(height: 14),
             Center(child: Avatar(s.name, size: 72)),
             const SizedBox(height: 14),
             TextField(
               controller: ctl,
-              decoration: InputDecoration(labelText: 'Tu nombre o apodo', errorText: err),
+              decoration: InputDecoration(labelText: L10n.t('Tu nombre o apodo', 'Your name or nickname'), errorText: err),
               onChanged: (_) {
                 if (err != null) set(() => err = null);
               },
@@ -2080,12 +2101,12 @@ class ProfileTab extends StatelessWidget {
                           });
                         } else {
                           Navigator.pop(c);
-                          if (context.mounted) snack(context, 'Perfil actualizado');
+                          if (context.mounted) snack(context, L10n.t('Perfil actualizado', 'Profile updated'));
                         }
                       },
                 child: saving
                     ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
-                    : const Text('Guardar cambios'),
+                    : Text(L10n.t('Guardar cambios', 'Save changes')),
               ),
             ),
           ],

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'l10n.dart';
 import 'solana_web.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -20,21 +21,30 @@ class _OnboardingState extends State<Onboarding> {
   String? _busyAuth; // 'wallet' | 'google'
   bool _preloadedGoogle = false;
 
-  static const _slides = [
+  static List<({String title, String desc, String tag})> get _slides => [
     (
-      title: 'Decidan sin chats eternos',
-      desc: 'Votaciones de un toque para elegir destino, fecha y lugar sin perderse en hilos infinitos.',
-      tag: 'Consenso en 1 toque',
+      title: L10n.t('Decidan sin chats eternos', 'Decide without endless chats'),
+      desc: L10n.t(
+        'Votaciones de un toque para elegir destino, fecha y lugar sin perderse en hilos infinitos.',
+        'One-tap polls to pick destination, date, and spot without getting lost in endless threads.',
+      ),
+      tag: L10n.t('Consenso en 1 toque', '1-tap consensus'),
     ),
     (
-      title: 'El bote rinde solo',
-      desc: 'Los aportes en USDC generan ~6.5–7.8% anual en Lulo o Kamino mientras llega la fecha.',
-      tag: 'Rendimiento on-chain',
+      title: L10n.t('El bote rinde solo', 'The pot earns on its own'),
+      desc: L10n.t(
+        'Los aportes en USDC generan ~6.5–7.8% anual en Lulo o Kamino mientras llega la fecha.',
+        'USDC deposits earn ~6.5–7.8% APY on Lulo or Kamino until the trip date.',
+      ),
+      tag: L10n.t('Rendimiento on-chain', 'On-chain yield'),
     ),
     (
-      title: 'Cero plantones',
-      desc: 'Cada quien bloquea una garantía. Quien cancela deja parte de su aporte para quienes sí van.',
-      tag: 'Escudo anti-cancelación',
+      title: L10n.t('Cero plantones', 'Zero no-shows'),
+      desc: L10n.t(
+        'Cada quien bloquea una garantía. Quien cancela deja parte de su aporte para quienes sí van.',
+        'Everyone locks a deposit. Anyone who cancels leaves part of it for those who show up.',
+      ),
+      tag: L10n.t('Escudo anti-cancelación', 'Anti-flake shield'),
     ),
   ];
 
@@ -130,11 +140,17 @@ class _OnboardingState extends State<Onboarding> {
 
   Widget _topBar(AppStore s, {required bool wide}) => Row(
     children: [
-      const Flexible(child: BrandLockup(size: 28)),
-      const SizedBox(width: 12),
-      const Spacer(),
+      Expanded(
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: BrandLockup(size: wide ? 28 : 24),
+        ),
+      ),
+      const SizedBox(width: 6),
       if (wide) ...[const NetworkPill(label: 'Solana Devnet'), const SizedBox(width: 10)],
-      _GlassChipButton(icon: Icons.play_arrow_rounded, label: 'Probar demo', onTap: s.enterDemo),
+      LangToggle(onChanged: () {}, onSelect: (l) => s.setLang(l)),
+      const SizedBox(width: 6),
+      _GlassChipButton(icon: Icons.play_arrow_rounded, label: L10n.t('Probar demo', 'Try demo'), onTap: s.enterDemo),
     ],
   );
 
@@ -144,16 +160,19 @@ class _OnboardingState extends State<Onboarding> {
       crossAxisAlignment: compact ? CrossAxisAlignment.center : CrossAxisAlignment.start,
       children: [
         if (!compact) ...[
-          const Text(
-            'Planes en grupo\nque rinden en Solana.',
-            style: TextStyle(fontFamily: fontDisplay, fontSize: 52, fontWeight: FontWeight.w700, height: 1.04, letterSpacing: -2.0),
+          Text(
+            L10n.t('Planes en grupo\nque rinden en Solana.', 'Group plans\nthat earn on Solana.'),
+            style: const TextStyle(fontFamily: fontDisplay, fontSize: 52, fontWeight: FontWeight.w700, height: 1.04, letterSpacing: -2.0),
           ),
           const SizedBox(height: 16),
-          const SizedBox(
+          SizedBox(
             width: 520,
             child: Text(
-              'Voten juntos, aseguren la asistencia con una garantía compartida y dejen que el bote genere rendimiento hasta el día del plan.',
-              style: TextStyle(color: textSecondary, fontSize: 16.5, height: 1.5, letterSpacing: -0.2),
+              L10n.t(
+                'Voten juntos, aseguren la asistencia con una garantía compartida y dejen que el bote genere rendimiento hasta el día del plan.',
+                'Vote together, lock attendance with a shared deposit, and let the pot earn yield until the plan day.',
+              ),
+              style: const TextStyle(color: textSecondary, fontSize: 16.5, height: 1.5, letterSpacing: -0.2),
             ),
           ),
           const SizedBox(height: 32),
@@ -239,12 +258,15 @@ class _OnboardingState extends State<Onboarding> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Empieza en segundos',
-          style: TextStyle(fontFamily: fontDisplay, fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.6),
+        Text(
+          L10n.t('Empieza en segundos', 'Start in seconds'),
+          style: const TextStyle(fontFamily: fontDisplay, fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.6),
         ),
         const SizedBox(height: 6),
-        const Text('Conecta tu wallet o crea una cuenta sin frases semilla.', style: TextStyle(color: textSecondary, fontSize: 14, height: 1.4)),
+        Text(
+          L10n.t('Conecta tu wallet o crea una cuenta sin frases semilla.', 'Connect your wallet or sign up with no seed phrases.'),
+          style: const TextStyle(color: textSecondary, fontSize: 14, height: 1.4),
+        ),
         const SizedBox(height: 24),
         _authButtons(s),
       ],
@@ -264,7 +286,7 @@ class _OnboardingState extends State<Onboarding> {
             icon: _busyAuth == 'wallet'
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
                 : const Icon(Icons.account_balance_wallet_rounded, size: 19),
-            label: Text(_busyAuth == 'wallet' ? 'Conectando wallet…' : 'Conectar wallet'),
+            label: Text(_busyAuth == 'wallet' ? L10n.t('Conectando wallet…', 'Connecting wallet…') : L10n.t('Conectar wallet', 'Connect wallet')),
             onPressed: busy ? null : () => _connectWallet(s),
           ),
         ),
@@ -273,7 +295,7 @@ class _OnboardingState extends State<Onboarding> {
           width: double.infinity,
           child: OutlinedButton.icon(
             icon: const Icon(Icons.mail_outline_rounded, size: 19),
-            label: const Text('Continuar con correo'),
+            label: Text(L10n.t('Continuar con correo', 'Continue with email')),
             onPressed: busy ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PasswordAuth())),
           ),
         ),
@@ -288,7 +310,7 @@ class _OnboardingState extends State<Onboarding> {
               icon: _busyAuth == 'google'
                   ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: textPrimary))
                   : const GoogleGMark(size: 17),
-              label: Text(_busyAuth == 'google' ? 'Conectando con Google…' : 'Continuar con Google'),
+              label: Text(_busyAuth == 'google' ? L10n.t('Conectando con Google…', 'Connecting with Google…') : L10n.t('Continuar con Google', 'Continue with Google')),
             ),
           ),
         ],
@@ -305,31 +327,31 @@ class _OnboardingState extends State<Onboarding> {
               children: [
                 const Icon(Icons.cloud_off_rounded, size: 15, color: statusWarn),
                 const SizedBox(width: 8),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Servidor desconectado · Puedes usar «Probar demo» en modo local',
-                    style: TextStyle(fontSize: 12, color: textSecondary),
+                    L10n.t('Servidor desconectado · Puedes usar «Probar demo» en modo local', 'Server offline · Use «Try demo» in local mode'),
+                    style: const TextStyle(fontSize: 12, color: textSecondary),
                   ),
                 ),
                 TextButton(
                   style: TextButton.styleFrom(minimumSize: const Size(0, 28), padding: const EdgeInsets.symmetric(horizontal: 8)),
                   onPressed: () => s.checkBackend(),
-                  child: const Text('Reintentar', style: TextStyle(fontSize: 12)),
+                  child: Text(L10n.t('Reintentar', 'Retry'), style: const TextStyle(fontSize: 12)),
                 ),
               ],
             ),
           ),
         ],
         const SizedBox(height: 18),
-        const Row(
+        Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            SolanaMark(size: 11, mono: true),
-            SizedBox(width: 8),
+            const SolanaMark(size: 11, mono: true),
+            const SizedBox(width: 8),
             Flexible(
               child: Text(
-                'Sin frases semilla  ·  Gas \$0  ·  Sobre Solana',
-                style: TextStyle(color: textMuted, fontSize: 12, letterSpacing: -0.05),
+                L10n.t('Sin frases semilla  ·  Gas \$0  ·  Sobre Solana', 'No seed phrases  ·  \$0 Gas  ·  Built on Solana'),
+                style: const TextStyle(color: textMuted, fontSize: 12, letterSpacing: -0.05),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -358,7 +380,7 @@ class _OnboardingState extends State<Onboarding> {
     }
 
     if (s.backendStatus == BackendStatus.online) {
-      snack(context, 'El inicio con Google no está configurado en el servidor. Usa tu wallet o tu correo.');
+      snack(context, L10n.t('El inicio con Google no está configurado en el servidor. Usa tu wallet o tu correo.', 'Google sign-in is not configured on the server. Use your wallet or email.'));
       return;
     }
     // Sin servidor no hay sesión real: nunca se entra a una cuenta local haciéndose pasar por Google.
@@ -386,9 +408,12 @@ class _OnboardingState extends State<Onboarding> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: isMobile
               ? [
-                  const ModalHeader(
-                    title: 'Abre Pernil en tu wallet',
-                    subtitle: 'Safari y los navegadores móviles no permiten extensiones. Abre este enlace dentro del navegador de tu app Phantom o Solflare.',
+                  ModalHeader(
+                    title: L10n.t('Abre Pernil en tu wallet', 'Open Pernil in your wallet'),
+                    subtitle: L10n.t(
+                      'Safari y los navegadores móviles no permiten extensiones. Abre este enlace dentro del navegador de tu app Phantom o Solflare.',
+                      'Safari and mobile browsers do not support extensions. Open this link inside your Phantom or Solflare app browser.',
+                    ),
                   ),
                   const SizedBox(height: 18),
                   if (phantomUrl.isNotEmpty)
@@ -396,7 +421,7 @@ class _OnboardingState extends State<Onboarding> {
                       width: double.infinity,
                       child: FilledButton.icon(
                         icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                        label: const Text('Abrir en Phantom'),
+                        label: Text(L10n.t('Abrir en Phantom', 'Open in Phantom')),
                         onPressed: () {
                           Navigator.pop(ctx);
                           SolanaWeb.openDeepLink(phantomUrl);
@@ -409,7 +434,7 @@ class _OnboardingState extends State<Onboarding> {
                       width: double.infinity,
                       child: OutlinedButton.icon(
                         icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                        label: const Text('Abrir en Solflare'),
+                        label: Text(L10n.t('Abrir en Solflare', 'Open in Solflare')),
                         onPressed: () {
                           Navigator.pop(ctx);
                           SolanaWeb.openDeepLink(solflareUrl);
@@ -423,29 +448,35 @@ class _OnboardingState extends State<Onboarding> {
                       width: double.infinity,
                       child: OutlinedButton.icon(
                         icon: const Icon(Icons.copy_rounded, size: 18),
-                        label: const Text('Copiar enlace para pegar en Phantom'),
+                        label: Text(L10n.t('Copiar enlace para pegar en Phantom', 'Copy link to paste in Phantom')),
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: currentUrl));
                           Navigator.pop(ctx);
-                          snack(context, 'Enlace copiado · pégalo en el buscador dentro de Phantom');
+                          snack(context, L10n.t('Enlace copiado · pégalo en el buscador dentro de Phantom', 'Link copied · paste it in Phantom\'s browser'));
                         },
                       ),
                     ),
                   ],
                   const SizedBox(height: 14),
-                  const Text(
-                    'En Phantom activa Modo Testnet → Solana Devnet en Ajustes → Desarrollador. También puedes continuar con tu correo sin salir de Safari.',
-                    style: TextStyle(color: textSecondary, fontSize: 12.5, height: 1.4),
+                  Text(
+                    L10n.t(
+                      'En Phantom activa Modo Testnet → Solana Devnet en Ajustes → Desarrollador. También puedes continuar con tu correo sin salir de Safari.',
+                      'In Phantom, enable Testnet Mode → Solana Devnet in Settings → Developer. You can also continue with email without leaving Safari.',
+                    ),
+                    style: const TextStyle(color: textSecondary, fontSize: 12.5, height: 1.4),
                   ),
                 ]
               : [
-                  const ModalHeader(title: 'No encontramos una wallet', subtitle: 'Necesitas una extensión de Solana en este navegador.'),
+                  ModalHeader(
+                    title: L10n.t('No encontramos una wallet', 'No wallet found'),
+                    subtitle: L10n.t('Necesitas una extensión de Solana en este navegador.', 'You need a Solana wallet extension in this browser.'),
+                  ),
                   const SizedBox(height: 18),
-                  for (final (i, step) in const [
-                    'Instala Phantom, Solflare o Backpack',
-                    'Crea o importa una wallet',
-                    'Cambia la red a Devnet en ajustes',
-                    'Recarga esta página',
+                  for (final (i, step) in [
+                    L10n.t('Instala Phantom, Solflare o Backpack', 'Install Phantom, Solflare, or Backpack'),
+                    L10n.t('Crea o importa una wallet', 'Create or import a wallet'),
+                    L10n.t('Cambia la red a Devnet en ajustes', 'Switch network to Devnet in settings'),
+                    L10n.t('Recarga esta página', 'Reload this page'),
                   ].indexed)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
@@ -473,7 +504,7 @@ class _OnboardingState extends State<Onboarding> {
                   const SizedBox(height: 8),
                   SizedBox(
                     width: double.infinity,
-                    child: FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Entendido')),
+                    child: FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(L10n.t('Entendido', 'Got it'))),
                   ),
                 ],
         ),
@@ -483,7 +514,7 @@ class _OnboardingState extends State<Onboarding> {
 
     if (err == null) {
       final short = s.wallet.length >= 8 ? '${s.wallet.substring(0, 4)}…${s.wallet.substring(s.wallet.length - 4)}' : s.wallet;
-      snack(context, '${s.walletProvider ?? 'Wallet'} conectada · $short');
+      snack(context, L10n.t('${s.walletProvider ?? 'Wallet'} conectada · $short', '${s.walletProvider ?? 'Wallet'} connected · $short'));
     } else {
       snack(context, err);
     }
@@ -763,7 +794,7 @@ class _EmailLoginState extends State<EmailLogin> {
   Future<void> _sendCode(AppStore s) async {
     final mail = _mail.text.trim();
     if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(mail)) {
-      return setState(() => _err = 'Ingresa un correo válido');
+      return setState(() => _err = L10n.t('Ingresa un correo válido', 'Enter a valid email'));
     }
     if (s.backendStatus == BackendStatus.online && s.authConfig == null) {
       setState(() => _busy = true);
@@ -773,7 +804,7 @@ class _EmailLoginState extends State<EmailLogin> {
     if (s.backendStatus == BackendStatus.online && !s.emailLoginEnabled) {
       return setState(() {
         _busy = false;
-        _err = 'El inicio con correo no está configurado en el servidor. Usa Wallet, Google o «Probar demo».';
+        _err = L10n.t('El inicio con correo no está configurado en el servidor. Usa Wallet, Google o «Probar demo».', 'Email login is not configured on the server. Use Wallet, Google, or «Try demo».');
       });
     }
 
@@ -816,7 +847,7 @@ class _EmailLoginState extends State<EmailLogin> {
       await _sendCode(s);
       return;
     }
-    if (_otp.text.length != 6) return setState(() => _err = 'Ingresa los 6 dígitos del código');
+    if (_otp.text.length != 6) return setState(() => _err = L10n.t('Ingresa los 6 dígitos del código', 'Enter the 6-digit code'));
 
     setState(() {
       _busy = true;
@@ -839,7 +870,7 @@ class _EmailLoginState extends State<EmailLogin> {
     final s = Store.of(context);
     final liveEmail = s.backendStatus == BackendStatus.online && s.emailLoginEnabled;
     return Scaffold(
-      appBar: AppBar(title: const Text('Acceso por correo')),
+      appBar: AppBar(title: Text(L10n.t('Acceso por correo', 'Email sign-in'))),
       body: AmbientGlow(
         child: SafeArea(
           child: Center(
@@ -878,7 +909,7 @@ class _EmailLoginState extends State<EmailLogin> {
                             ),
                           ),
                         Text(
-                          _sent ? 'Revisa tu correo' : '¿Cuál es tu correo?',
+                          _sent ? L10n.t('Revisa tu correo', 'Check your email') : L10n.t('¿Cuál es tu correo?', 'What\'s your email?'),
                           style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.4),
                         ),
                         const SizedBox(height: 6),
@@ -886,10 +917,10 @@ class _EmailLoginState extends State<EmailLogin> {
                           _sent
                               ? (liveEmail
                                     ? (_devCode != null
-                                          ? 'Modo prueba activo: usa el código $_devCode.'
-                                          : 'Te enviamos un código de 6 dígitos a ${_mail.text.trim()}.')
-                                    : 'Te enviamos un código de 6 dígitos. (Demo: ingresa cualquier número)')
-                              : 'Te enviaremos un código único. Sin contraseñas que recordar.',
+                                          ? L10n.t('Modo prueba activo: usa el código $_devCode.', 'Test mode active: use code $_devCode.')
+                                          : L10n.t('Te enviamos un código de 6 dígitos a ${_mail.text.trim()}.', 'We sent a 6-digit code to ${_mail.text.trim()}.'))
+                                    : L10n.t('Te enviamos un código de 6 dígitos. (Demo: ingresa cualquier número)', 'We sent a 6-digit code. (Demo: enter any number)'))
+                              : L10n.t('Te enviaremos un código único. Sin contraseñas que recordar.', 'We\'ll send you a one-time code. No passwords to remember.'),
                           style: const TextStyle(color: textSecondary, fontSize: 13.5),
                         ),
                         const SizedBox(height: 20),
@@ -899,7 +930,7 @@ class _EmailLoginState extends State<EmailLogin> {
                             autofocus: true,
                             keyboardType: TextInputType.emailAddress,
                             decoration: InputDecoration(
-                              hintText: 'nombre@correo.com',
+                              hintText: L10n.t('nombre@correo.com', 'name@email.com'),
                               errorText: _err,
                               prefixIcon: const Icon(Icons.mail_outline_rounded),
                             ),
@@ -928,7 +959,7 @@ class _EmailLoginState extends State<EmailLogin> {
                                           _otp.text = '482910';
                                           _next();
                                         },
-                                  child: const Text('Usar código demo', style: TextStyle(color: accentPrimary)),
+                                  child: Text(L10n.t('Usar código demo', 'Use demo code'), style: const TextStyle(color: accentPrimary)),
                                 )
                               else if (_devCode != null)
                                 TextButton(
@@ -938,12 +969,12 @@ class _EmailLoginState extends State<EmailLogin> {
                                           _otp.text = _devCode!;
                                           _next();
                                         },
-                                  child: Text('Usar $_devCode', style: const TextStyle(color: yieldMint)),
+                                  child: Text(L10n.t('Usar $_devCode', 'Use $_devCode'), style: const TextStyle(color: yieldMint)),
                                 ),
                               const Spacer(),
                               TextButton(
                                 onPressed: _resendSec == 0 && !_busy ? () => _sendCode(s) : null,
-                                child: Text(_resendSec == 0 ? 'Reenviar' : 'Reenviar (${_resendSec}s)'),
+                                child: Text(_resendSec == 0 ? L10n.t('Reenviar', 'Resend') : L10n.t('Reenviar (${_resendSec}s)', 'Resend (${_resendSec}s)')),
                               ),
                             ],
                           ),
@@ -955,7 +986,7 @@ class _EmailLoginState extends State<EmailLogin> {
                             onPressed: _busy ? null : _next,
                             child: _busy
                                 ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                : Text(_sent ? 'Verificar código' : 'Enviar código'),
+                                : Text(_sent ? L10n.t('Verificar código', 'Verify code') : L10n.t('Enviar código', 'Send code')),
                           ),
                         ),
                       ],
@@ -1077,16 +1108,16 @@ class _WalletSetupState extends State<WalletSetup> {
     final s = Store.of(context);
     final steps = s.walletConnected
         ? [
-            'Conectando con ${s.walletProvider ?? s.authMethod}',
-            'Verificando balance en Solana Devnet',
-            'Activando firmas y bóveda on-chain',
-            'Sincronizando sesión (${s.solBalance.toStringAsFixed(4)} SOL)',
+            L10n.t('Conectando con ${s.walletProvider ?? s.authMethod}', 'Connecting to ${s.walletProvider ?? s.authMethod}'),
+            L10n.t('Verificando balance en Solana Devnet', 'Checking balance on Solana Devnet'),
+            L10n.t('Activando firmas y bóveda on-chain', 'Enabling signatures & on-chain vault'),
+            L10n.t('Sincronizando sesión (${s.solBalance.toStringAsFixed(4)} SOL)', 'Syncing session (${s.solBalance.toStringAsFixed(4)} SOL)'),
           ]
         : [
-            'Creando tu cuenta segura',
-            'Protegiendo acceso con ${s.authMethod}',
-            'Activando transferencias con Gas \$0',
-            'Conectando dólares digitales (USDC)',
+            L10n.t('Creando tu cuenta segura', 'Creating your secure account'),
+            L10n.t('Protegiendo acceso con ${s.authMethod}', 'Securing access with ${s.authMethod}'),
+            L10n.t('Activando transferencias con Gas \$0', 'Enabling \$0-gas transfers'),
+            L10n.t('Conectando dólares digitales (USDC)', 'Connecting digital dollars (USDC)'),
           ];
     final done = _step >= steps.length;
 
@@ -1113,14 +1144,14 @@ class _WalletSetupState extends State<WalletSetup> {
                         children: [
                           Expanded(
                             child: Text(
-                              done ? 'Tu cuenta está lista' : 'Preparando tu cuenta…',
+                              done ? L10n.t('Tu cuenta está lista', 'Your account is ready') : L10n.t('Preparando tu cuenta…', 'Setting up your account…'),
                               style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.4),
                             ),
                           ),
                           if (!done)
                             TextButton(
                               onPressed: () => setState(() => _step = steps.length),
-                              child: const Text('Saltar', style: TextStyle(color: accentPrimary)),
+                              child: Text(L10n.t('Saltar', 'Skip'), style: const TextStyle(color: accentPrimary)),
                             ),
                         ],
                       ),
@@ -1128,12 +1159,12 @@ class _WalletSetupState extends State<WalletSetup> {
                       Row(
                         children: [
                           Expanded(
-                            child: Text('Acceso activado con ${s.authMethod}', style: const TextStyle(color: textSecondary, fontSize: 13)),
+                            child: Text(L10n.t('Acceso activado con ${s.authMethod}', 'Signed in with ${s.authMethod}'), style: const TextStyle(color: textSecondary, fontSize: 13)),
                           ),
                           TextButton(
                             style: TextButton.styleFrom(minimumSize: const Size(0, 30), padding: const EdgeInsets.symmetric(horizontal: 8)),
                             onPressed: s.logout,
-                            child: const Text('Cambiar método', style: TextStyle(fontSize: 13)),
+                            child: Text(L10n.t('Cambiar método', 'Switch method'), style: const TextStyle(fontSize: 13)),
                           ),
                         ],
                       ),
@@ -1193,31 +1224,33 @@ class _WalletSetupState extends State<WalletSetup> {
                                                 style: monoStyle.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
                                               ),
                                               Text(
-                                                s.custodial ? 'Wallet gestionada por Pernil · Solana Devnet' : 'Solo tú controlas tus fondos · Solana Devnet',
+                                                s.custodial
+                                                    ? L10n.t('Wallet gestionada por Pernil · Solana Devnet', 'Wallet managed by Pernil · Solana Devnet')
+                                                    : L10n.t('Solo tú controlas tus fondos · Solana Devnet', 'Only you control your funds · Solana Devnet'),
                                                 style: const TextStyle(color: textSecondary, fontSize: 11.5),
                                               ),
                                             ],
                                           ),
                                         ),
                                         IconButton(
-                                          tooltip: 'Copiar dirección',
+                                          tooltip: L10n.t('Copiar dirección', 'Copy address'),
                                           icon: const Icon(Icons.copy_rounded, size: 18, color: textSecondary),
                                           onPressed: () {
                                             Clipboard.setData(ClipboardData(text: s.wallet));
-                                            snack(context, 'Dirección copiada al portapapeles');
+                                            snack(context, L10n.t('Dirección copiada al portapapeles', 'Address copied to clipboard'));
                                           },
                                         ),
                                       ],
                                     ),
                                   ),
                                   const SizedBox(height: 18),
-                                  const Text('¿Cómo te llamas?', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                                  Text(L10n.t('¿Cómo te llamas?', 'What\'s your name?'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
                                   const SizedBox(height: 10),
                                   TextField(
                                     controller: _name,
                                     textInputAction: TextInputAction.done,
                                     decoration: InputDecoration(
-                                      hintText: 'Tu nombre o apodo (ej. Alex)',
+                                      hintText: L10n.t('Tu nombre o apodo (ej. Alex)', 'Your name or nickname (e.g. Alex)'),
                                       errorText: _nameErr,
                                       prefixIcon: const Icon(Icons.person_outline_rounded),
                                     ),
@@ -1233,7 +1266,7 @@ class _WalletSetupState extends State<WalletSetup> {
                                       onPressed: _saving ? null : () => _submit(s),
                                       child: _saving
                                           ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
-                                          : const Text('Empezar'),
+                                          : Text(L10n.t('Empezar', 'Get started')),
                                     ),
                                   ),
                                 ],
@@ -1251,7 +1284,10 @@ class _WalletSetupState extends State<WalletSetup> {
   }
 }
 
-const _wakingMessage = 'El servidor está despertando (puede tardar hasta un minuto). Intenta de nuevo en unos segundos.';
+String get _wakingMessage => L10n.t(
+  'El servidor está despertando (puede tardar hasta un minuto). Intenta de nuevo en unos segundos.',
+  'The server is waking up (may take up to a minute). Try again in a few seconds.',
+);
 
 /// Invitación de un enlace /b/CÓDIGO: muestra a qué bote te invitaron antes de iniciar sesión.
 /// Al entrar, HomeShell te une automáticamente.
@@ -1301,11 +1337,11 @@ class _InviteBannerState extends State<_InviteBanner> {
         border: Border.all(color: solPurple.withValues(alpha: 0.35)),
       ),
       child: _loading
-          ? const Row(
+          ? Row(
               children: [
-                SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: textSecondary)),
-                SizedBox(width: 12),
-                Expanded(child: Text('Cargando tu invitación…', style: TextStyle(color: textSecondary, fontSize: 13.5))),
+                const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: textSecondary)),
+                const SizedBox(width: 12),
+                Expanded(child: Text(L10n.t('Cargando tu invitación…', 'Loading your invite…'), style: const TextStyle(color: textSecondary, fontSize: 13.5))),
               ],
             )
           : d == null
@@ -1313,8 +1349,8 @@ class _InviteBannerState extends State<_InviteBanner> {
               children: [
                 const Icon(Icons.link_off_rounded, color: statusWarn, size: 20),
                 const SizedBox(width: 10),
-                Expanded(child: Text(_error ?? 'No pudimos abrir la invitación', style: const TextStyle(color: textSecondary, fontSize: 13))),
-                TextButton(onPressed: _load, child: const Text('Reintentar')),
+                Expanded(child: Text(_error ?? L10n.t('No pudimos abrir la invitación', 'Could not open invite'), style: const TextStyle(color: textSecondary, fontSize: 13))),
+                TextButton(onPressed: _load, child: Text(L10n.t('Reintentar', 'Retry'))),
               ],
             )
           : Row(
@@ -1326,15 +1362,18 @@ class _InviteBannerState extends State<_InviteBanner> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        (d['creatorName'] as String?)?.isNotEmpty == true ? '${d['creatorName']} te invitó a' : 'Te invitaron a',
+                        (d['creatorName'] as String?)?.isNotEmpty == true ? L10n.t('${d['creatorName']} te invitó a', '${d['creatorName']} invited you to') : L10n.t('Te invitaron a', 'You were invited to'),
                         style: const TextStyle(color: textSecondary, fontSize: 12.5),
                       ),
                       Text(d['name'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
                       const SizedBox(height: 2),
                       Text(
                         d['settled'] == true
-                            ? 'Este bote ya se cerró'
-                            : 'Cuota ${usd((d['quota'] as num?) ?? 0, 0)} ${d['currency'] ?? 'USDC'} · ${d['memberCount']} ${d['memberCount'] == 1 ? 'integrante' : 'integrantes'} · inicia sesión para unirte',
+                            ? L10n.t('Este bote ya se cerró', 'This pot is already closed')
+                            : L10n.t(
+                                'Cuota ${usd((d['quota'] as num?) ?? 0, 0)} ${d['currency'] ?? 'USDC'} · ${d['memberCount']} ${d['memberCount'] == 1 ? 'integrante' : 'integrantes'} · inicia sesión para unirte',
+                                'Share ${usd((d['quota'] as num?) ?? 0, 0)} ${d['currency'] ?? 'USDC'} · ${d['memberCount']} ${d['memberCount'] == 1 ? 'member' : 'members'} · sign in to join',
+                              ),
                         style: TextStyle(color: d['settled'] == true ? statusWarn : textSecondary, fontSize: 12.5),
                       ),
                     ],
@@ -1375,9 +1414,9 @@ class _PasswordAuthState extends State<PasswordAuth> {
     final s = Store.of(context);
     final mail = _mail.text.trim(), pass = _pass.text, nm = _name.text.trim();
     String? err;
-    if (_register && nm.isEmpty) err = 'Escribe tu nombre';
-    if (err == null && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(mail)) err = 'Ingresa un correo válido';
-    if (err == null && pass.length < 8) err = 'La contraseña debe tener al menos 8 caracteres';
+    if (_register && nm.isEmpty) err = L10n.t('Escribe tu nombre', 'Enter your name');
+    if (err == null && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(mail)) err = L10n.t('Ingresa un correo válido', 'Enter a valid email');
+    if (err == null && pass.length < 8) err = L10n.t('La contraseña debe tener al menos 8 caracteres', 'Password must be at least 8 characters');
     if (err != null) return setState(() => _err = err);
     setState(() {
       _busy = true;
@@ -1410,7 +1449,7 @@ class _PasswordAuthState extends State<PasswordAuth> {
   Widget build(BuildContext context) {
     final s = Store.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Tu cuenta')),
+      appBar: AppBar(title: Text(L10n.t('Tu cuenta', 'Your account'))),
       body: AmbientGlow(
         child: SafeArea(
           child: Center(
@@ -1427,20 +1466,22 @@ class _PasswordAuthState extends State<PasswordAuth> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          _register ? 'Crea tu cuenta' : 'Bienvenido de vuelta',
+                          _register ? L10n.t('Crea tu cuenta', 'Create your account') : L10n.t('Bienvenido de vuelta', 'Welcome back'),
                           style: const TextStyle(fontFamily: fontDisplay, fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.6),
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          _register ? 'Te creamos una wallet en Solana Devnet al instante. Sin frases semilla.' : 'Entra con tu correo y contraseña.',
+                          _register
+                              ? L10n.t('Te creamos una wallet en Solana Devnet al instante. Sin frases semilla.', 'We create a Solana Devnet wallet for you instantly. No seed phrases.')
+                              : L10n.t('Entra con tu correo y contraseña.', 'Sign in with your email and password.'),
                           style: const TextStyle(color: textSecondary, fontSize: 14, height: 1.4),
                         ),
                         const SizedBox(height: 20),
                         SegmentedButton<bool>(
                           showSelectedIcon: false,
-                          segments: const [
-                            ButtonSegment(value: false, label: Text('Iniciar sesión')),
-                            ButtonSegment(value: true, label: Text('Crear cuenta')),
+                          segments: [
+                            ButtonSegment(value: false, label: Text(L10n.t('Iniciar sesión', 'Sign in'))),
+                            ButtonSegment(value: true, label: Text(L10n.t('Crear cuenta', 'Sign up'))),
                           ],
                           selected: {_register},
                           onSelectionChanged: _busy ? null : (v) => setState(() {
@@ -1455,7 +1496,7 @@ class _PasswordAuthState extends State<PasswordAuth> {
                             textCapitalization: TextCapitalization.words,
                             textInputAction: TextInputAction.next,
                             autofillHints: const [AutofillHints.name],
-                            decoration: const InputDecoration(labelText: 'Nombre', prefixIcon: Icon(Icons.person_outline_rounded)),
+                            decoration: InputDecoration(labelText: L10n.t('Nombre', 'Name'), prefixIcon: const Icon(Icons.person_outline_rounded)),
                           ),
                           const SizedBox(height: 12),
                         ],
@@ -1465,7 +1506,7 @@ class _PasswordAuthState extends State<PasswordAuth> {
                           textInputAction: TextInputAction.next,
                           autocorrect: false,
                           autofillHints: const [AutofillHints.email],
-                          decoration: const InputDecoration(labelText: 'Correo', prefixIcon: Icon(Icons.mail_outline_rounded)),
+                          decoration: InputDecoration(labelText: L10n.t('Correo', 'Email'), prefixIcon: const Icon(Icons.mail_outline_rounded)),
                         ),
                         const SizedBox(height: 12),
                         TextField(
@@ -1477,11 +1518,11 @@ class _PasswordAuthState extends State<PasswordAuth> {
                           autofillHints: [_register ? AutofillHints.newPassword : AutofillHints.password],
                           onSubmitted: (_) => _busy ? null : _submit(),
                           decoration: InputDecoration(
-                            labelText: 'Contraseña',
-                            helperText: _register ? 'Mínimo 8 caracteres' : null,
+                            labelText: L10n.t('Contraseña', 'Password'),
+                            helperText: _register ? L10n.t('Mínimo 8 caracteres', 'Minimum 8 characters') : null,
                             prefixIcon: const Icon(Icons.lock_outline_rounded),
                             suffixIcon: IconButton(
-                              tooltip: _show ? 'Ocultar contraseña' : 'Mostrar contraseña',
+                              tooltip: _show ? L10n.t('Ocultar contraseña', 'Hide password') : L10n.t('Mostrar contraseña', 'Show password'),
                               onPressed: () => setState(() => _show = !_show),
                               icon: Icon(_show ? Icons.visibility_off_rounded : Icons.visibility_rounded, size: 20),
                             ),
@@ -1496,13 +1537,15 @@ class _PasswordAuthState extends State<PasswordAuth> {
                           onPressed: _busy ? null : _submit,
                           child: _busy
                               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
-                              : Text(_register ? 'Crear cuenta' : 'Iniciar sesión'),
+                              : Text(_register ? L10n.t('Crear cuenta', 'Sign up') : L10n.t('Iniciar sesión', 'Sign in')),
                         ),
                         if (s.emailLoginEnabled) ...[
                           const SizedBox(height: 8),
                           TextButton(
                             onPressed: _busy ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EmailLogin())),
-                            child: Text(_register ? 'Prefiero entrar con un código por correo' : '¿Olvidaste tu contraseña? Entra con un código'),
+                            child: Text(_register
+                                ? L10n.t('Prefiero entrar con un código por correo', 'I prefer to sign in with an email code')
+                                : L10n.t('¿Olvidaste tu contraseña? Entra con un código', 'Forgot your password? Sign in with a code')),
                           ),
                         ],
                       ],
