@@ -55,6 +55,9 @@ external void _jsGooglePreload();
 @JS('solanaOpenUrl')
 external void _jsOpenUrl(JSString url);
 
+@JS('solanaOpenDeepLink')
+external void _jsOpenDeepLink(JSString url);
+
 @JS('onSolanaAccountChanged')
 external set _onAccountChanged(JSFunction? fn);
 
@@ -191,6 +194,12 @@ class SolanaWeb {
   static void openUrl(String url) {
     try {
       _jsOpenUrl(url.toJS);
+    } catch (_) {}
+  }
+
+  static void openDeepLink(String url) {
+    try {
+      _jsOpenDeepLink(url.toJS);
     } catch (_) {}
   }
 

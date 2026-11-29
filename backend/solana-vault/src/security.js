@@ -79,6 +79,25 @@ function verifySolanaSignature(address, message, signatureB64) {
   }
 }
 
+// Contraseñas: scrypt con sal propia por usuario. Formato: scrypt$N$r$p$sal$hash (base64url).
+const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(String(password), salt, SCRYPT.keylen, { N: SCRYPT.N, r: SCRYPT.r, p: SCRYPT.p });
+  return ['scrypt', SCRYPT.N, SCRYPT.r, SCRYPT.p, salt.toString('base64url'), hash.toString('base64url')].join('$');
+}
+function verifyPassword(password, stored) {
+  try {
+    const [algo, N, r, p, salt, hash] = String(stored).split('$');
+    if (algo !== 'scrypt') return false;
+    const expected = Buffer.from(hash, 'base64url');
+    const got = crypto.scryptSync(String(password), Buffer.from(salt, 'base64url'), expected.length, { N: +N, r: +r, p: +p });
+    return crypto.timingSafeEqual(got, expected);
+  } catch (_) {
+    return false;
+  }
+}
+
 const randomId = (prefix = '') => `${prefix}${crypto.randomBytes(9).toString('base64url')}`;
 
 // Sin caracteres ambiguos (0/O, 1/I/L), igual que el cliente.
@@ -90,4 +109,4 @@ function groupCode() {
 
 const otpCode = () => String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
 
-module.exports = { Security, verifySolanaSignature, randomId, groupCode, otpCode };
+module.exports = { Security, verifySolanaSignature, hashPassword, verifyPassword, randomId, groupCode, otpCode };

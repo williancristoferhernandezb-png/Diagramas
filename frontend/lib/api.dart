@@ -122,6 +122,9 @@ class ApiClient {
   Future<Map<String, dynamic>> walletVerify(String address, String nonce, String signature) =>
       postJson('/api/auth/wallet/verify', {'address': address, 'nonce': nonce, 'signature': signature});
   Future<Map<String, dynamic>> googleAuth(String accessToken) => postJson('/api/auth/google', {'accessToken': accessToken});
+  Future<Map<String, dynamic>> register(String email, String password, String name) =>
+      postJson('/api/auth/register', {'email': email, 'password': password, 'name': name});
+  Future<Map<String, dynamic>> login(String email, String password) => postJson('/api/auth/login', {'email': email, 'password': password});
   Future<Map<String, dynamic>> emailStart(String email) => postJson('/api/auth/email/start', {'email': email});
   Future<Map<String, dynamic>> emailVerify(String email, String code) => postJson('/api/auth/email/verify', {'email': email, 'code': code});
 

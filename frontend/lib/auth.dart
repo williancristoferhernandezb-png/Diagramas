@@ -274,21 +274,24 @@ class _OnboardingState extends State<Onboarding> {
           child: OutlinedButton.icon(
             icon: const Icon(Icons.mail_outline_rounded, size: 19),
             label: const Text('Continuar con correo'),
-            onPressed: busy ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EmailLogin())),
+            onPressed: busy ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PasswordAuth())),
           ),
         ),
-        const SizedBox(height: 10),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
-            onPressed: busy ? null : () => _connectGoogle(s),
-            icon: _busyAuth == 'google'
-                ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: textPrimary))
-                : const GoogleGMark(size: 17),
-            label: Text(_busyAuth == 'google' ? 'Conectando con Google…' : 'Google'),
+        // Google solo aparece si el servidor lo tiene configurado (un botón que siempre falla confunde).
+        if (s.googleLoginVisible) ...[
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
+              onPressed: busy ? null : () => _connectGoogle(s),
+              icon: _busyAuth == 'google'
+                  ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: textPrimary))
+                  : const GoogleGMark(size: 17),
+              label: Text(_busyAuth == 'google' ? 'Conectando con Google…' : 'Continuar con Google'),
+            ),
           ),
-        ),
+        ],
         if (s.backendStatus == BackendStatus.offline) ...[
           const SizedBox(height: 12),
           Container(
@@ -370,49 +373,109 @@ class _OnboardingState extends State<Onboarding> {
     setState(() => _busyAuth = null);
 
     if (err == 'NO_WALLET') {
+      final det = SolanaWeb.detect();
+      final isMobile = det['isMobile'] == true;
+      final phantomUrl = (det['phantomUrl'] as String?) ?? '';
+      final solflareUrl = (det['solflareUrl'] as String?) ?? '';
+      final currentUrl = (det['currentUrl'] as String?) ?? '';
+
       showAdaptiveModal(
         context,
         builder: (ctx) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const ModalHeader(title: 'No encontramos una wallet', subtitle: 'Necesitas una extensión de Solana en este navegador.'),
-            const SizedBox(height: 18),
-            for (final (i, step) in const [
-              'Instala Phantom, Solflare o Backpack',
-              'Crea o importa una wallet',
-              'Cambia la red a Devnet en ajustes',
-              'Recarga esta página',
-            ].indexed)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 26,
-                      height: 26,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: surface2,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: borderSubtle),
-                      ),
-                      child: Text(
-                        '${i + 1}',
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: textSecondary),
+          children: isMobile
+              ? [
+                  const ModalHeader(
+                    title: 'Abre Pernil en tu wallet',
+                    subtitle: 'Safari y los navegadores móviles no permiten extensiones. Abre este enlace dentro del navegador de tu app Phantom o Solflare.',
+                  ),
+                  const SizedBox(height: 18),
+                  if (phantomUrl.isNotEmpty)
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        label: const Text('Abrir en Phantom'),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          SolanaWeb.openDeepLink(phantomUrl);
+                        },
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text(step, style: const TextStyle(fontSize: 15, letterSpacing: -0.15))),
+                  if (solflareUrl.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        label: const Text('Abrir en Solflare'),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          SolanaWeb.openDeepLink(solflareUrl);
+                        },
+                      ),
+                    ),
                   ],
-                ),
-              ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Entendido')),
-            ),
-          ],
+                  if (currentUrl.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.copy_rounded, size: 18),
+                        label: const Text('Copiar enlace para pegar en Phantom'),
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: currentUrl));
+                          Navigator.pop(ctx);
+                          snack(context, 'Enlace copiado · pégalo en el buscador dentro de Phantom');
+                        },
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  const Text(
+                    'En Phantom activa Modo Testnet → Solana Devnet en Ajustes → Desarrollador. También puedes continuar con tu correo sin salir de Safari.',
+                    style: TextStyle(color: textSecondary, fontSize: 12.5, height: 1.4),
+                  ),
+                ]
+              : [
+                  const ModalHeader(title: 'No encontramos una wallet', subtitle: 'Necesitas una extensión de Solana en este navegador.'),
+                  const SizedBox(height: 18),
+                  for (final (i, step) in const [
+                    'Instala Phantom, Solflare o Backpack',
+                    'Crea o importa una wallet',
+                    'Cambia la red a Devnet en ajustes',
+                    'Recarga esta página',
+                  ].indexed)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 26,
+                            height: 26,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: surface2,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: borderSubtle),
+                            ),
+                            child: Text(
+                              '${i + 1}',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: textSecondary),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(child: Text(step, style: const TextStyle(fontSize: 15, letterSpacing: -0.15))),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Entendido')),
+                  ),
+                ],
         ),
       );
       return;
@@ -1279,6 +1342,178 @@ class _InviteBannerState extends State<_InviteBanner> {
                 ),
               ],
             ),
+    );
+  }
+}
+
+// ---------- Cuenta con correo y contraseña ----------
+
+/// Registro e inicio de sesión con correo y contraseña (no depende de servicios externos).
+/// Si el servidor tiene envío de correos, ofrece también entrar con un código.
+class PasswordAuth extends StatefulWidget {
+  final bool startOnRegister;
+  const PasswordAuth({super.key, this.startOnRegister = false});
+  @override
+  State<PasswordAuth> createState() => _PasswordAuthState();
+}
+
+class _PasswordAuthState extends State<PasswordAuth> {
+  late bool _register = widget.startOnRegister;
+  final _name = TextEditingController(), _mail = TextEditingController(), _pass = TextEditingController();
+  bool _busy = false, _show = false;
+  String? _err;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _mail.dispose();
+    _pass.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final s = Store.of(context);
+    final mail = _mail.text.trim(), pass = _pass.text, nm = _name.text.trim();
+    String? err;
+    if (_register && nm.isEmpty) err = 'Escribe tu nombre';
+    if (err == null && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(mail)) err = 'Ingresa un correo válido';
+    if (err == null && pass.length < 8) err = 'La contraseña debe tener al menos 8 caracteres';
+    if (err != null) return setState(() => _err = err);
+    setState(() {
+      _busy = true;
+      _err = null;
+    });
+    if (s.backendStatus != BackendStatus.online) {
+      await s.checkBackend();
+      if (!mounted) return;
+      if (s.backendStatus != BackendStatus.online) {
+        return setState(() {
+          _busy = false;
+          _err = _wakingMessage;
+        });
+      }
+    }
+    final res = _register ? await s.registerWithPassword(mail, pass, nm) : await s.loginWithPassword(mail, pass);
+    if (!mounted) return;
+    if (res != null) {
+      setState(() {
+        _busy = false;
+        _err = res;
+      });
+      return;
+    }
+    TextInput.finishAutofillContext(); // ofrece guardar la contraseña en el llavero / gestor
+    Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Store.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Tu cuenta')),
+      body: AmbientGlow(
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(color: surface1, borderRadius: BorderRadius.circular(22), border: Border.all(color: borderSubtle)),
+                  child: AutofillGroup(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          _register ? 'Crea tu cuenta' : 'Bienvenido de vuelta',
+                          style: const TextStyle(fontFamily: fontDisplay, fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.6),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _register ? 'Te creamos una wallet en Solana Devnet al instante. Sin frases semilla.' : 'Entra con tu correo y contraseña.',
+                          style: const TextStyle(color: textSecondary, fontSize: 14, height: 1.4),
+                        ),
+                        const SizedBox(height: 20),
+                        SegmentedButton<bool>(
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(value: false, label: Text('Iniciar sesión')),
+                            ButtonSegment(value: true, label: Text('Crear cuenta')),
+                          ],
+                          selected: {_register},
+                          onSelectionChanged: _busy ? null : (v) => setState(() {
+                            _register = v.first;
+                            _err = null;
+                          }),
+                        ),
+                        const SizedBox(height: 18),
+                        if (_register) ...[
+                          TextField(
+                            controller: _name,
+                            textCapitalization: TextCapitalization.words,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.name],
+                            decoration: const InputDecoration(labelText: 'Nombre', prefixIcon: Icon(Icons.person_outline_rounded)),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        TextField(
+                          controller: _mail,
+                          keyboardType: TextInputType.emailAddress,
+                          textInputAction: TextInputAction.next,
+                          autocorrect: false,
+                          autofillHints: const [AutofillHints.email],
+                          decoration: const InputDecoration(labelText: 'Correo', prefixIcon: Icon(Icons.mail_outline_rounded)),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _pass,
+                          obscureText: !_show,
+                          textInputAction: TextInputAction.done,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          autofillHints: [_register ? AutofillHints.newPassword : AutofillHints.password],
+                          onSubmitted: (_) => _busy ? null : _submit(),
+                          decoration: InputDecoration(
+                            labelText: 'Contraseña',
+                            helperText: _register ? 'Mínimo 8 caracteres' : null,
+                            prefixIcon: const Icon(Icons.lock_outline_rounded),
+                            suffixIcon: IconButton(
+                              tooltip: _show ? 'Ocultar contraseña' : 'Mostrar contraseña',
+                              onPressed: () => setState(() => _show = !_show),
+                              icon: Icon(_show ? Icons.visibility_off_rounded : Icons.visibility_rounded, size: 20),
+                            ),
+                          ),
+                        ),
+                        if (_err != null) ...[
+                          const SizedBox(height: 12),
+                          Text(_err!, style: const TextStyle(color: statusDanger, fontSize: 13, height: 1.35)),
+                        ],
+                        const SizedBox(height: 20),
+                        FilledButton(
+                          onPressed: _busy ? null : _submit,
+                          child: _busy
+                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: bgCanvas))
+                              : Text(_register ? 'Crear cuenta' : 'Iniciar sesión'),
+                        ),
+                        if (s.emailLoginEnabled) ...[
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: _busy ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EmailLogin())),
+                            child: Text(_register ? 'Prefiero entrar con un código por correo' : '¿Olvidaste tu contraseña? Entra con un código'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

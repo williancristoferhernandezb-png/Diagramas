@@ -1137,7 +1137,7 @@ void _depositSheet(BuildContext context, Group g) {
                       const SizedBox(width: 8),
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: () => SolanaWeb.openUrl(payUrl!),
+                          onPressed: () => SolanaWeb.openDeepLink(payUrl!),
                           icon: const Icon(Icons.open_in_new_rounded, size: 16),
                           label: const Text('Abrir wallet'),
                         ),

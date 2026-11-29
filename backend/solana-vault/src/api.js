@@ -5,7 +5,7 @@ const path = require('path');
 const express = require('express');
 const { Keypair, PublicKey } = require('@solana/web3.js');
 const { Store } = require('./store');
-const { Security, verifySolanaSignature, randomId, groupCode, otpCode } = require('./security');
+const { Security, verifySolanaSignature, hashPassword, verifyPassword, randomId, groupCode, otpCode } = require('./security');
 const { Chain } = require('./chain');
 const D = require('./domain');
 
@@ -116,19 +116,37 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
     return u;
   }
 
+  /**
+   * Quien acaba de demostrar que es dueño del correo (Google o código) entra a una cuenta existente.
+   * Si esa cuenta se registró con contraseña sin verificar, la contraseña se anula y se cierran sus
+   * sesiones: así nadie puede pre-registrar un correo ajeno y quedarse con acceso a la cuenta.
+   */
+  async function claimVerifiedEmail(user) {
+    if (user.emailVerified) return;
+    user.emailVerified = true;
+    if (user.passwordHash) {
+      delete user.passwordHash;
+      user.sessionVersion = (user.sessionVersion || 0) + 1;
+      log('warn', `Cuenta ${user.id}: contraseña sin verificar anulada al verificar el correo`);
+    }
+    await store.save('users', user.id, user);
+  }
+
   const publicUser = (u) => ({
     id: u.id, name: u.name, email: u.email, provider: u.provider, providers: u.providers,
     wallet: { address: u.wallet.address, custodial: !!u.wallet.custodial }, createdAt: u.createdAt,
   });
 
+  // sv (versión de sesión): al subirla se invalidan todos los tokens anteriores de esa cuenta.
   function session(u, isNew = false) {
-    return { token: sec.signToken({ sub: u.id }), user: publicUser(u), isNew };
+    return { token: sec.signToken({ sub: u.id, sv: u.sessionVersion || 0 }), user: publicUser(u), isNew };
   }
 
   function auth(req, res, next) {
     const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
     const payload = m && sec.verifyToken(m[1]);
-    const user = payload && store.get('users', payload.sub);
+    const found = payload && store.get('users', payload.sub);
+    const user = found && (payload.sv || 0) === (found.sessionVersion || 0) ? found : null;
     if (!user) return res.status(401).json({ error: 'Tu sesión expiró. Vuelve a iniciar sesión.', code: 'SESSION_EXPIRED' });
     req.user = user;
     next();
@@ -273,13 +291,52 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
     res.json({
       wallet: true,
       google: cfg.googleClientId || null,
-      email: !!cfg.resendKey || cfg.devCodes,
+      email: !!cfg.resendKey || cfg.devCodes, // código por correo (Resend)
+      password: true, // registro e inicio con correo y contraseña
       network: 'devnet',
       solPerUsd: cfg.solPerUsd,
       usdcMint: getUsdcMint()?.toBase58() || null,
       storage: store.backend,
     });
   });
+
+  // ── Correo y contraseña: registro e inicio de sesión sin servicios externos ──
+  const emailOf = (v) => {
+    const email = str(v, 254, 'Correo').toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Correo inválido');
+    return email;
+  };
+  const passwordOf = (v) => {
+    const pw = typeof v === 'string' ? v : '';
+    if (pw.length < 8) fail(400, 'La contraseña debe tener al menos 8 caracteres');
+    if (pw.length > 200) fail(400, 'La contraseña es demasiado larga');
+    return pw;
+  };
+
+  router.post('/auth/register', h(async (req, res) => {
+    rateLimit(`register:${ip(req)}`, 10, 60 * 60_000);
+    const email = emailOf(req.body?.email);
+    const password = passwordOf(req.body?.password);
+    const name = str(req.body?.name, 40, 'Nombre');
+    if (idx(`email:${email}`)) fail(409, 'Ya existe una cuenta con ese correo. Inicia sesión.');
+    const user = await createUser({ email, name, provider: 'password' });
+    user.passwordHash = hashPassword(password);
+    await store.save('users', user.id, user);
+    res.status(201).json(session(user, true));
+  }));
+
+  router.post('/auth/login', h(async (req, res) => {
+    const email = emailOf(req.body?.email);
+    rateLimit(`login:${email}`, 10, 15 * 60_000);
+    rateLimit(`loginip:${ip(req)}`, 30, 15 * 60_000);
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const userId = idx(`email:${email}`);
+    const user = userId ? store.get('users', userId) : null;
+    // Mismo mensaje y mismo costo si el correo no existe: no se revela qué cuentas hay.
+    const ok = verifyPassword(password, user?.passwordHash || 'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA$' + 'A'.repeat(86));
+    if (!user || !user.passwordHash || !ok) fail(401, 'Correo o contraseña incorrectos. Si creaste la cuenta con Google, con código o con wallet, entra por ese método.');
+    res.json(session(user, false));
+  }));
 
   // Wallet: firma de un mensaje con nonce (Sign-In With Solana).
   const nonces = new Map();
@@ -322,6 +379,7 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
     let user;
     if (userId) {
       user = store.get('users', userId);
+      await claimVerifiedEmail(user);
       if (!user.googleSub) {
         user.googleSub = info.sub;
         user.providers = [...new Set([...(user.providers || []), 'google'])];
@@ -330,6 +388,8 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
       }
     } else {
       user = await createUser({ name: profile.given_name || profile.name || '', email, googleSub: info.sub, provider: 'google' });
+      user.emailVerified = true;
+      await store.save('users', user.id, user);
       isNew = true;
     }
     res.json(session(user, isNew));
@@ -375,6 +435,7 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
     otps.delete(email);
     const existing = idx(`email:${email}`);
     const user = existing ? store.get('users', existing) : await createUser({ email, name: '', provider: 'email' });
+    await claimVerifiedEmail(user);
     res.json(session(user, !existing));
   }));
 

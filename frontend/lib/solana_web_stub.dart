@@ -37,5 +37,7 @@ class SolanaWeb {
 
   static void openUrl(String url) {}
 
+  static void openDeepLink(String url) {}
+
   static void registerEventListeners({void Function(String? pubkey)? onAccountChanged, void Function()? onDisconnected}) {}
 }

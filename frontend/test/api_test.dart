@@ -102,7 +102,7 @@ void main() {
     expect((res['user'] as Map)['id'], 'u_1');
   });
 
-  test('endpoints de auth (wallet, google, email)', () async {
+  test('endpoints de auth (wallet, google, contraseña, email)', () async {
     final calls = <String>[];
     final api = _client((req) async {
       calls.add('${req.method} ${req.url.path}');
@@ -112,6 +112,8 @@ void main() {
     await api.walletNonce('ADDR');
     await api.walletVerify('ADDR', 'n1', 'sig1');
     await api.googleAuth('gtoken');
+    await api.register('a@b.com', 'clave-segura-1', 'Ana');
+    await api.login('a@b.com', 'clave-segura-1');
     await api.emailStart('a@b.com');
     await api.emailVerify('a@b.com', '123456');
     expect(calls, [
@@ -119,6 +121,8 @@ void main() {
       'POST /api/auth/wallet/nonce',
       'POST /api/auth/wallet/verify',
       'POST /api/auth/google',
+      'POST /api/auth/register',
+      'POST /api/auth/login',
       'POST /api/auth/email/start',
       'POST /api/auth/email/verify',
     ]);

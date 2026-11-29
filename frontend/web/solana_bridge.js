@@ -134,6 +134,31 @@
     throw lastError || new Error('RPC Devnet no disponible');
   }
 
+  function isMobileBrowser() {
+    try {
+      const ua = navigator.userAgent || '';
+      return /iPhone|iPad|iPod|Android/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/i.test(ua));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function walletBrowseUrls() {
+    try {
+      const href = window.location.href;
+      const origin = window.location.origin;
+      const encUrl = encodeURIComponent(href);
+      const encRef = encodeURIComponent(origin);
+      return {
+        currentUrl: href,
+        phantomUrl: 'https://phantom.com/ul/browse/' + encUrl + '?ref=' + encRef,
+        solflareUrl: 'https://solflare.com/ul/v1/browse/' + encUrl + '?ref=' + encRef,
+      };
+    } catch (_) {
+      return { currentUrl: '', phantomUrl: '', solflareUrl: '' };
+    }
+  }
+
   // ─── 1. Detectar wallet (Phantom, Solflare, Backpack, etc.) ───
   window.solanaDetect = function() {
     const wallets = [];
@@ -141,20 +166,40 @@
     if (window.solflare?.isSolflare || window.solana?.isSolflare) wallets.push('Solflare');
     if (window.backpack?.solana || window.solana?.isBackpack) wallets.push('Backpack');
     const resolved = resolveProvider();
-    if (!resolved) return json({ found: false, name: null, wallets: [] });
+    const urls = walletBrowseUrls();
+    const mobile = isMobileBrowser();
+    if (!resolved) {
+      return json({
+        found: false,
+        name: null,
+        wallets: [],
+        isMobile: mobile,
+        currentUrl: urls.currentUrl,
+        phantomUrl: urls.phantomUrl,
+        solflareUrl: urls.solflareUrl,
+      });
+    }
     return json({
       found: true,
       isPhantom: !!resolved.provider.isPhantom,
       isSolflare: !!resolved.provider.isSolflare,
       name: resolved.name,
       wallets: wallets.length ? wallets : [resolved.name],
+      isMobile: mobile,
+      currentUrl: urls.currentUrl,
+      phantomUrl: urls.phantomUrl,
+      solflareUrl: urls.solflareUrl,
     });
   };
 
   // ─── 2. Conectar wallet ───
   window.solanaConnect = async function(preferredName) {
     try {
-      const resolved = resolveProvider(preferredName);
+      let resolved = resolveProvider(preferredName);
+      for (let i = 0; i < 6 && !resolved; i++) {
+        await new Promise(r => setTimeout(r, 120));
+        resolved = resolveProvider(preferredName);
+      }
       if (!resolved) {
         return json({ connected: false, error: 'No se encontró wallet Solana. Instala Phantom o Solflare.' });
       }
@@ -301,8 +346,12 @@
       const sol = resolved?.provider;
       if (!sol) return json({ error: 'No wallet' });
       const encoded = new TextEncoder().encode(message);
-      const { signature } = await sol.signMessage(encoded, 'utf8');
-      return json({ signature: btoa(String.fromCharCode.apply(null, signature)) });
+      const res = await sol.signMessage(encoded, 'utf8');
+      const sigBytes = res?.signature || res;
+      if (!sigBytes || !sigBytes.length) return json({ error: 'La wallet no devolvió la firma' });
+      let binary = '';
+      for (let i = 0; i < sigBytes.length; i++) binary += String.fromCharCode(sigBytes[i]);
+      return json({ signature: btoa(binary) });
     } catch (e) {
       return json({ error: e.message });
     }
@@ -414,10 +463,17 @@
     });
   };
 
-  // ─── 14. Abrir URL externa de forma segura ───
+  // ─── 14. Abrir URL externa o deep link de app móvil ───
   window.solanaOpenUrl = function(url) {
     try {
       window.open(url, '_blank', 'noopener,noreferrer');
+    } catch (_) {}
+  };
+
+  // En Safari/móvil los Universal Links y esquemas solana: deben navegar en la pestaña actual.
+  window.solanaOpenDeepLink = function(url) {
+    try {
+      window.location.assign(url);
     } catch (_) {}
   };
 

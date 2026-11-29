@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const crypto = require('crypto');
 const { Keypair } = require('@solana/web3.js');
 const D = require('../src/domain');
-const { Security, verifySolanaSignature, groupCode } = require('../src/security');
+const { Security, verifySolanaSignature, hashPassword, verifyPassword, groupCode } = require('../src/security');
 
 const group = (members, extra = {}) => ({
   code: 'TEST01', quota: 100, penalty: 0.5, apy: 0.065, yieldEarned: 0, expenses: [], activity: [],
@@ -93,4 +93,100 @@ test('firma de wallet: acepta la correcta y rechaza otra wallet o mensaje altera
 
 test('códigos de bote: 6 caracteres sin ambiguos', () => {
   for (let i = 0; i < 200; i++) assert.match(groupCode(), /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/);
+});
+
+test('contraseñas: hash con sal propia y verificación', () => {
+  const a = hashPassword('secreta123');
+  const b = hashPassword('secreta123');
+  assert.notEqual(a, b); // misma contraseña, distinta sal
+  assert.equal(verifyPassword('secreta123', a), true);
+  assert.equal(verifyPassword('secreta124', a), false);
+  assert.equal(verifyPassword('secreta123', 'basura'), false);
+  assert.ok(!a.includes('secreta123'));
+});
+
+test('API auth: registro, duplicado, login erróneo, login correcto y sesión', async () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const express = require('express');
+  const { Connection } = require('@solana/web3.js');
+  const { mountApi } = require('../src/api');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pernil-api-test-'));
+  const prevDev = process.env.AUTH_DEV_CODES;
+  process.env.AUTH_DEV_CODES = '1';
+  const app = express();
+  app.use(express.json());
+  const admin = Keypair.generate();
+  const { ready } = mountApi(app, {
+    connection: new Connection('http://127.0.0.1:0'),
+    getAdmin: () => admin,
+    getUsdcMint: () => null,
+    log: () => {},
+    baseDir: tmpDir,
+  });
+  await ready;
+  const server = app.listen(0);
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    const cfg = await (await fetch(`${base}/auth/config`)).json();
+    assert.equal(cfg.password, true);
+    assert.equal(cfg.wallet, true);
+
+    const reg = await fetch(`${base}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Marta', email: 'marta@example.com', password: 'clave-segura-1' }),
+    });
+    assert.equal(reg.status, 201);
+    const regBody = await reg.json();
+    assert.ok(regBody.token);
+    assert.equal(regBody.user.name, 'Marta');
+    assert.equal(regBody.user.wallet.custodial, true);
+
+    const dup = await fetch(`${base}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Marta 2', email: 'MARTA@example.com', password: 'clave-segura-1' }),
+    });
+    assert.equal(dup.status, 409);
+
+    const bad = await fetch(`${base}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'marta@example.com', password: 'incorrecta' }),
+    });
+    assert.equal(bad.status, 401);
+
+    const ok = await fetch(`${base}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'marta@example.com', password: 'clave-segura-1' }),
+    });
+    assert.equal(ok.status, 200);
+    const okBody = await ok.json();
+    assert.equal(okBody.user.id, regBody.user.id);
+
+    // Al verificar el correo con OTP, la contraseña no verificada previa se revoca.
+    const otpStart = await (await fetch(`${base}/auth/email/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'marta@example.com' }),
+    })).json();
+    assert.ok(otpStart.devCode);
+    const otpVer = await fetch(`${base}/auth/email/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'marta@example.com', code: otpStart.devCode }),
+    });
+    assert.equal(otpVer.status, 200);
+    const oldMe = await fetch(`${base}/me`, { headers: { Authorization: `Bearer ${okBody.token}` } });
+    assert.equal(oldMe.status, 401);
+  } finally {
+    if (prevDev === undefined) delete process.env.AUTH_DEV_CODES;
+    else process.env.AUTH_DEV_CODES = prevDev;
+    server.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

@@ -540,7 +540,11 @@ class AppStore extends ChangeNotifier {
   }
 
   String? get googleClientId => authConfig?['google'] as String?;
-  bool get emailLoginEnabled => authConfig?['email'] == true;
+  bool get emailLoginEnabled => authConfig?['email'] == true; // código por correo (Resend)
+  /// Si aún no se sabe (servidor dormido), se asume disponible: no depende de servicios externos.
+  bool get passwordLoginEnabled => authConfig == null || authConfig!['password'] == true;
+  /// Google solo se muestra si el servidor lo tiene configurado (o si todavía no lo sabemos).
+  bool get googleLoginVisible => authConfig == null || googleClientId != null;
 
   /// Mensaje entendible para cualquier error de la API.
   String errorText(Object e) {
@@ -652,7 +656,7 @@ class AppStore extends ChangeNotifier {
       userId = u['id'] as String? ?? userId;
       name = u['name'] as String? ?? '';
       email = u['email'] as String? ?? '';
-      authMethod = switch (u['provider']) { 'google' => 'Google', 'email' => 'Correo', _ => 'Wallet' };
+      authMethod = switch (u['provider']) { 'google' => 'Google', 'email' || 'password' => 'Correo', _ => 'Wallet' };
       final w = u['wallet'] as Map<String, dynamic>? ?? const {};
       wallet = w['address'] as String? ?? '';
       custodial = w['custodial'] == true;
@@ -823,6 +827,27 @@ class AppStore extends ChangeNotifier {
     if (tokenG == null) return r['cancelled'] == true ? null : (r['error'] as String? ?? 'No se pudo iniciar con Google');
     try {
       await _startSession(await api.googleAuth(tokenG));
+      return null;
+    } catch (e) {
+      _onApiError(e);
+      return errorText(e);
+    }
+  }
+
+  /// Crea una cuenta con correo y contraseña. Devuelve el error o null.
+  Future<String?> registerWithPassword(String mail, String password, String fullName) async {
+    try {
+      await _startSession(await api.register(mail.trim(), password, fullName.trim()));
+      return null;
+    } catch (e) {
+      _onApiError(e);
+      return errorText(e);
+    }
+  }
+
+  Future<String?> loginWithPassword(String mail, String password) async {
+    try {
+      await _startSession(await api.login(mail.trim(), password));
       return null;
     } catch (e) {
       _onApiError(e);

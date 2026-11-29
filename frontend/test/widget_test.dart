@@ -68,7 +68,7 @@ void main() {
     addTearDown(t.view.reset);
     final store = AppStore();
     await t.pumpWidget(PernilApp(store: store));
-    await t.tap(find.text('Google'));
+    await t.tap(find.text('Continuar con Google'));
     await t.pump(const Duration(milliseconds: 300));
     expect(store.loggedIn, isFalse);
     expect(find.text('Conectar wallet'), findsOneWidget);
@@ -119,6 +119,27 @@ void main() {
       await t.tap(find.text(tab));
       await t.pumpAndSettle();
     }
+    expect(t.takeException(), isNull);
+    store.dispose();
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('pantalla de correo: alterna entre iniciar sesión y crear cuenta con validación', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final store = AppStore();
+    await t.pumpWidget(PernilApp(store: store));
+    await t.tap(find.text('Continuar con correo'));
+    await t.pumpAndSettle();
+    expect(find.text('Bienvenido de vuelta'), findsOneWidget);
+    await t.tap(find.text('Crear cuenta'));
+    await t.pumpAndSettle();
+    expect(find.text('Crea tu cuenta'), findsOneWidget);
+    // Enviar vacío muestra validación de nombre
+    await t.tap(find.widgetWithText(FilledButton, 'Crear cuenta'));
+    await t.pump();
+    expect(find.text('Escribe tu nombre'), findsOneWidget);
     expect(t.takeException(), isNull);
     store.dispose();
     await t.pumpWidget(const SizedBox());
