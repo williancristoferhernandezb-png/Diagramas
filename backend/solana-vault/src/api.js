@@ -178,7 +178,18 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
 
   async function ensureVaultReady(g) {
     if (g.vault.ready) return;
-    await chain.ensureVault(g.vault.address, g.currency);
+    if (g.vault.mode === 'program') {
+      const creator = store.get('users', g.creatorId);
+      await chain.ensureProgramPot({
+        code: g.code,
+        creator: creator?.wallet?.address || chain.admin.publicKey.toBase58(),
+        amountUsd: g.quota,
+        penalty: g.penalty,
+        currency: g.currency,
+      });
+    } else {
+      await chain.ensureVault(g.vault.address, g.currency);
+    }
     g.vault.ready = true;
     await saveGroup(g);
   }
@@ -217,7 +228,18 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
     p.lastAttemptAt = new Date().toISOString();
     await store.save('payouts', id, p);
     try {
-      const sig = await chain.transferFrom({ fromKeypair: vaultKeypair(g), to: p.toAddress, amountUsd: p.amountUsd, currency: p.currency, reference: p.reference });
+      let sig;
+      if (g.vault.mode === 'program') {
+        if (p.id.startsWith('cancel:')) {
+          sig = await chain.cancelAndRefundProgram({ code: g.code, memberAddress: p.toAddress, currency: p.currency, reference: p.reference });
+        } else if (p.id.startsWith('settle:')) {
+          sig = await chain.settleMemberProgram({ code: g.code, memberAddress: p.toAddress, amountUsd: p.amountUsd, currency: p.currency, reference: p.reference });
+        } else {
+          sig = await chain.payExpenseProgram({ code: g.code, recipientAddress: p.toAddress, amountUsd: p.amountUsd, currency: p.currency, reference: p.reference });
+        }
+      } else {
+        sig = await chain.transferFrom({ fromKeypair: vaultKeypair(g), to: p.toAddress, amountUsd: p.amountUsd, currency: p.currency, reference: p.reference });
+      }
       return markPaid(g, p, sig);
     } catch (e) {
       p.status = 'failed';
@@ -267,6 +289,13 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
       const m = D.member(g, dep.userId);
       const amount = chain.displayAmount(dep.amountUsd, dep.currency);
       if (m && m.status === 'invited' && !g.settled) {
+        if (g.vault.mode === 'program' && dep.method === 'solana-pay') {
+          const u = store.get('users', dep.userId);
+          if (u?.wallet?.address) {
+            await chain.recordExternalDeposit({ code: g.code, memberAddress: u.wallet.address, currency: g.currency })
+              .catch((e) => log('warn', `RecordExternalDeposit ${g.code}: ${e.message}`));
+          }
+        }
         m.status = 'paid';
         m.depositSig = signature;
         D.addActivity(g, { text: `${m.name} aportó su cuota (${amount})`, type: 'deposit', actorId: dep.userId, txSignature: signature });
@@ -294,6 +323,7 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
       email: !!cfg.resendKey || cfg.devCodes, // código por correo (Resend)
       password: true, // registro e inicio con correo y contraseña
       network: 'devnet',
+      programId: chain.programId.toBase58(),
       solPerUsd: cfg.solPerUsd,
       usdcMint: getUsdcMint()?.toBase58() || null,
       storage: store.backend,
@@ -519,12 +549,12 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
     if (Number.isNaN(date.getTime())) fail(400, 'Fecha inválida');
     let code;
     do code = groupCode(); while (getGroup(code));
-    const kp = sec.newKeypair();
+    const addrs = chain.programAddresses(code);
     const now = new Date().toISOString();
     const g = {
       code, name: str(b.name, 60, 'Nombre del bote'), kind, quota: num(b.quota, 1, 10_000, 'Cuota'), penalty: num(b.penalty, 0, 1, 'Retención'),
       protocol, apy: D.APY[protocol], currency, date: date.toISOString(), createdAt: now, creatorId: u.id,
-      vault: { address: kp.publicKey, secretEnc: kp.secretEnc, ready: false },
+      vault: { mode: 'program', address: addrs.vaultAddress, potAddress: addrs.potAddress, programId: addrs.programId, ready: false },
       members: [{ userId: u.id, name: u.name, status: 'invited', joinedAt: now }],
       polls: [{ id: randomId('p_'), question: '¿Qué fecha les cuadra mejor?', options: ['Viernes', 'Sábado', 'Domingo'].map((text) => ({ text, voters: [] })), authorId: u.id, createdAt: now, closed: false }],
       expenses: [], yieldEarned: 0, yieldAt: now, checkInOpen: false, settled: null, activity: [],
@@ -588,7 +618,9 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
     if (req.user.wallet.custodial) fail(400, 'Tu cuenta usa saldo Pernil: paga desde la opción de saldo');
     await ensureVaultReady(g);
     const dep = await newDeposit(g, req.user, 'wallet');
-    const transaction = await chain.buildDepositTx({ payer: req.user.wallet.address, vault: g.vault.address, amountUsd: dep.amountUsd, currency: g.currency, reference: dep.reference });
+    const transaction = g.vault.mode === 'program'
+      ? await chain.buildProgramDepositTx({ payer: req.user.wallet.address, code: g.code, currency: g.currency, reference: dep.reference })
+      : await chain.buildDepositTx({ payer: req.user.wallet.address, vault: g.vault.address, amountUsd: dep.amountUsd, currency: g.currency, reference: dep.reference });
     res.json({ transaction, reference: dep.reference, amountUsd: dep.amountUsd, currency: g.currency, display: chain.displayAmount(dep.amountUsd, g.currency) });
   }));
 
@@ -630,7 +662,10 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
       const need = g.currency === 'SOL' ? g.quota * cfg.solPerUsd : g.quota;
       if ((g.currency === 'SOL' ? bal.sol : bal.usdc) + 1e-9 < need) fail(402, `Saldo insuficiente: necesitas ${chain.displayAmount(g.quota, g.currency)}. Recarga fondos de prueba.`);
       const dep = await newDeposit(g, u, 'custodial');
-      const signature = await chain.transferFrom({ fromKeypair: sec.keypairFrom(u.wallet.secretEnc), to: g.vault.address, amountUsd: dep.amountUsd, currency: g.currency, reference: dep.reference });
+      const memberKeypair = sec.keypairFrom(u.wallet.secretEnc);
+      const signature = g.vault.mode === 'program'
+        ? await chain.depositCustodialToProgram({ memberKeypair, code: g.code, currency: g.currency, reference: dep.reference })
+        : await chain.transferFrom({ fromKeypair: memberKeypair, to: g.vault.address, amountUsd: dep.amountUsd, currency: g.currency, reference: dep.reference });
       const r = await confirmDepositInner(dep, signature);
       if (!r.ok) fail(409, r.error);
       return { signature };
@@ -746,6 +781,15 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
     if (all || targetId !== req.user.id) requireCreator(g, req.user);
     const targets = all ? D.by(g, 'paid') : [D.member(g, targetId)].filter((m) => m && m.status === 'paid');
     if (!targets.length && !all) fail(409, 'Solo quienes aportaron pueden confirmar asistencia');
+    if (g.vault.mode === 'program') {
+      for (const m of targets) {
+        const u = store.get('users', m.userId);
+        if (u?.wallet?.address) {
+          await chain.checkInProgram({ code: g.code, memberAddress: u.wallet.address })
+            .catch((e) => log('warn', `CheckIn on-chain ${g.code}/${m.userId}: ${e.message}`));
+        }
+      }
+    }
     targets.forEach((m) => { m.status = 'attended'; });
     if (targets.length) D.addActivity(g, { text: targets.length === 1 ? `${targets[0].name} confirmó su llegada` : `${targets.length} asistentes confirmaron llegada`, type: 'deposit', actorId: req.user.id });
   }));
@@ -789,7 +833,15 @@ function mountApi(app, { connection, getAdmin, getUsdcMint, log, baseDir }) {
   router.get('/groups/:code/vault', ...authed(async (req, res) => {
     const g = requireGroup(req.params.code, req.user);
     const b = await chain.balances(g.vault.address);
-    res.json({ address: g.vault.address, currency: g.currency, balance: g.currency === 'SOL' ? b.sol : b.usdc, ready: !!g.vault.ready });
+    res.json({
+      address: g.vault.address,
+      potAddress: g.vault.potAddress || null,
+      programId: g.vault.programId || null,
+      mode: g.vault.mode || 'keypair',
+      currency: g.currency,
+      balance: g.currency === 'SOL' ? b.sol : b.usdc,
+      ready: !!g.vault.ready,
+    });
   }));
 
   router.get('/groups/:code/payouts', ...authed(async (req, res) => {

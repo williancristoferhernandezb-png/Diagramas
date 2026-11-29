@@ -10,6 +10,7 @@ const {
   getAssociatedTokenAddressSync, createAssociatedTokenAccountIdempotentInstruction,
   createTransferCheckedInstruction, createMintToCheckedInstruction, getAccount,
 } = require('@solana/spl-token');
+const P = require('./program');
 
 const USDC_DECIMALS = 6;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -166,6 +167,147 @@ class Chain {
     const sigs = await this.connection.getSignaturesForAddress(new PublicKey(reference), { limit: 5 }, 'confirmed');
     const ok = sigs.find((s) => !s.err);
     return ok ? ok.signature : null;
+  }
+
+  get programId() {
+    return P.getProgramId();
+  }
+
+  programAddresses(code) {
+    const { potAddress, vaultAddress, programId } = P.potAddresses(code);
+    return { potAddress: potAddress.toBase58(), vaultAddress: vaultAddress.toBase58(), programId: programId.toBase58() };
+  }
+
+  /** Inicializa el Pot PDA en el contrato inteligente y prepara la ATA de la bóveda si es USDC. */
+  async ensureProgramPot({ code, creator, amountUsd, penalty, currency }) {
+    const { potAddress, vaultAddress } = P.potAddresses(code);
+    const ixs = [];
+    const potInfo = await this.connection.getAccountInfo(potAddress);
+    if (!potInfo) {
+      ixs.push(P.initializePotIx({
+        payer: this.admin.publicKey,
+        authority: this.admin.publicKey,
+        creator,
+        code,
+        mint: currency === 'SOL' ? null : this.mint,
+        quotaUnits: this.baseUnits(amountUsd, currency),
+        penaltyBps: Math.round(Number(penalty) * 10_000),
+      }));
+    }
+    if (currency !== 'SOL') {
+      const vaultAta = getAssociatedTokenAddressSync(this.mint, vaultAddress, true);
+      const ataInfo = await this.connection.getAccountInfo(vaultAta);
+      if (!ataInfo) {
+        ixs.push(createAssociatedTokenAccountIdempotentInstruction(this.admin.publicKey, vaultAta, vaultAddress, this.mint));
+      }
+    }
+    if (!ixs.length) return null;
+    return this._send(ixs);
+  }
+
+  /** TX sin firmar para wallet externa (Phantom/Solflare) ejecutando `Deposit` del contrato. */
+  async buildProgramDepositTx({ payer, code, currency, reference }) {
+    const payerKey = new PublicKey(payer);
+    const mint = currency === 'SOL' ? null : this.mint;
+    const { vaultAddress } = P.potAddresses(code);
+    const ixs = [];
+    if (mint) {
+      const vaultAta = getAssociatedTokenAddressSync(mint, vaultAddress, true);
+      ixs.push(createAssociatedTokenAccountIdempotentInstruction(payerKey, vaultAta, vaultAddress, mint));
+    }
+    ixs.push(P.depositIx({ rentPayer: payerKey, memberWallet: payerKey, code, mint, reference }));
+    const tx = new Transaction().add(...ixs);
+    tx.feePayer = payerKey;
+    tx.recentBlockhash = (await this.connection.getLatestBlockhash('confirmed')).blockhash;
+    return tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString('base64');
+  }
+
+  /** Depósito custodiado ejecutando `Deposit` del contrato; el servidor paga comisión y renta (Gas $0). */
+  async depositCustodialToProgram({ memberKeypair, code, currency, reference }) {
+    const mint = currency === 'SOL' ? null : this.mint;
+    const { vaultAddress } = P.potAddresses(code);
+    const ixs = [];
+    if (mint) {
+      const vaultAta = getAssociatedTokenAddressSync(mint, vaultAddress, true);
+      ixs.push(createAssociatedTokenAccountIdempotentInstruction(this.admin.publicKey, vaultAta, vaultAddress, mint));
+    }
+    ixs.push(P.depositIx({
+      rentPayer: this.admin.publicKey,
+      memberWallet: memberKeypair.publicKey,
+      code,
+      mint,
+      reference,
+    }));
+    return this._send(ixs, [memberKeypair]);
+  }
+
+  async recordExternalDeposit({ code, memberAddress, currency }) {
+    return this._send([
+      P.recordExternalDepositIx({
+        authority: this.admin.publicKey,
+        memberWallet: memberAddress,
+        code,
+        mint: currency === 'SOL' ? null : this.mint,
+      }),
+    ]);
+  }
+
+  async checkInProgram({ code, memberAddress }) {
+    return this._send([
+      P.checkInIx({ authority: this.admin.publicKey, code, memberWallet: memberAddress }),
+    ]);
+  }
+
+  async cancelAndRefundProgram({ code, memberAddress, currency, reference }) {
+    const mint = currency === 'SOL' ? null : this.mint;
+    const ixs = [];
+    if (mint) {
+      const memberKey = new PublicKey(memberAddress);
+      const memberAta = getAssociatedTokenAddressSync(mint, memberKey, true);
+      ixs.push(createAssociatedTokenAccountIdempotentInstruction(this.admin.publicKey, memberAta, memberKey, mint));
+    }
+    ixs.push(P.cancelAndRefundIx({
+      authority: this.admin.publicKey, code, memberWallet: memberAddress, mint, reference,
+    }));
+    return this._send(ixs);
+  }
+
+  async payExpenseProgram({ code, recipientAddress, amountUsd, currency, reference }) {
+    const mint = currency === 'SOL' ? null : this.mint;
+    const ixs = [];
+    if (mint) {
+      const recipientKey = new PublicKey(recipientAddress);
+      const recipientAta = getAssociatedTokenAddressSync(mint, recipientKey, true);
+      ixs.push(createAssociatedTokenAccountIdempotentInstruction(this.admin.publicKey, recipientAta, recipientKey, mint));
+    }
+    ixs.push(P.payExpenseIx({
+      authority: this.admin.publicKey,
+      code,
+      recipient: recipientAddress,
+      mint,
+      amountUnits: this.baseUnits(amountUsd, currency),
+      reference,
+    }));
+    return this._send(ixs);
+  }
+
+  async settleMemberProgram({ code, memberAddress, amountUsd, currency, reference }) {
+    const mint = currency === 'SOL' ? null : this.mint;
+    const ixs = [];
+    if (mint) {
+      const memberKey = new PublicKey(memberAddress);
+      const memberAta = getAssociatedTokenAddressSync(mint, memberKey, true);
+      ixs.push(createAssociatedTokenAccountIdempotentInstruction(this.admin.publicKey, memberAta, memberKey, mint));
+    }
+    ixs.push(P.settleMemberIx({
+      authority: this.admin.publicKey,
+      code,
+      memberWallet: memberAddress,
+      mint,
+      amountUnits: this.baseUnits(amountUsd, currency),
+      reference,
+    }));
+    return this._send(ixs);
   }
 
   /** Comprueba en la cadena que `signature` transfirió al menos el monto a la bóveda con esa reference. */

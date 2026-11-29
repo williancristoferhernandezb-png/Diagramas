@@ -133,6 +133,7 @@ test('API auth: registro, duplicado, login erróneo, login correcto y sesión', 
     const cfg = await (await fetch(`${base}/auth/config`)).json();
     assert.equal(cfg.password, true);
     assert.equal(cfg.wallet, true);
+    assert.equal(cfg.programId, require('../src/program').DEFAULT_PROGRAM_ID);
 
     const reg = await fetch(`${base}/auth/register`, {
       method: 'POST',
@@ -189,4 +190,110 @@ test('API auth: registro, duplicado, login erróneo, login correcto y sesión', 
     server.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('pernil-vault program helpers: PDAs, instrucciones binarias y decode de estado', () => {
+  const { PublicKey } = require('@solana/web3.js');
+  const prog = require('../src/program');
+
+  const pid = prog.getProgramId();
+  assert.equal(pid.toBase58(), prog.DEFAULT_PROGRAM_ID);
+
+  const code = 'ab12cd';
+  const addrs = prog.potAddresses(code);
+  assert.equal(addrs.programId.toBase58(), prog.DEFAULT_PROGRAM_ID);
+  assert.notEqual(addrs.potAddress.toBase58(), addrs.vaultAddress.toBase58());
+
+  const admin = Keypair.generate().publicKey;
+  const creator = Keypair.generate().publicKey;
+  const member = Keypair.generate().publicKey;
+  const mint = Keypair.generate().publicKey;
+  const ref = Keypair.generate().publicKey;
+
+  const initIx = prog.initializePotIx({
+    payer: admin,
+    authority: admin,
+    creator,
+    code,
+    mint: null,
+    quotaUnits: 25_000_000n,
+    penaltyBps: 5000,
+  });
+  assert.equal(initIx.data.length, 49);
+  assert.equal(initIx.data[0], 0);
+  assert.equal(initIx.data.subarray(1, 7).toString('utf8'), 'AB12CD');
+  assert.ok(initIx.data.subarray(7, 39).equals(prog.ZERO_PUBKEY.toBuffer()));
+  assert.equal(initIx.data.readBigUInt64LE(39), 25_000_000n);
+  assert.equal(initIx.data.readUInt16LE(47), 5000);
+
+  const depIx = prog.depositIx({ rentPayer: admin, memberWallet: member, code, mint: null, reference: ref });
+  assert.deepEqual([...depIx.data], [1]);
+  assert.equal(depIx.keys[0].pubkey.toBase58(), admin.toBase58());
+  assert.equal(depIx.keys[1].pubkey.toBase58(), member.toBase58());
+  assert.equal(depIx.keys[1].isSigner, true);
+  assert.equal(depIx.keys[6].pubkey.toBase58(), ref.toBase58());
+
+  const chkIx = prog.checkInIx({ authority: admin, code, memberWallet: member });
+  assert.deepEqual([...chkIx.data], [2]);
+
+  const canIx = prog.cancelAndRefundIx({ authority: admin, code, memberWallet: member, mint, reference: ref });
+  assert.deepEqual([...canIx.data], [3]);
+  assert.equal(canIx.keys.length, 11);
+
+  const expIx = prog.payExpenseIx({ authority: admin, code, recipient: creator, mint: null, amountUnits: 1_234_567n, reference: ref });
+  assert.equal(expIx.data[0], 4);
+  assert.equal(expIx.data.readBigUInt64LE(1), 1_234_567n);
+
+  const setIx = prog.settleMemberIx({ authority: admin, code, memberWallet: member, mint: null, amountUnits: 5_000_000n, reference: ref });
+  assert.equal(setIx.data[0], 5);
+  assert.equal(setIx.data.readBigUInt64LE(1), 5_000_000n);
+
+  const extIx = prog.recordExternalDepositIx({ authority: admin, memberWallet: member, code, mint: null });
+  assert.deepEqual([...extIx.data], [6]);
+
+  // Round-trip decodePotState & decodeMemberState
+  const potBuf = Buffer.alloc(129);
+  Buffer.from('PERNILPT').copy(potBuf, 0);
+  potBuf[8] = 254;
+  potBuf[9] = 253;
+  admin.toBuffer().copy(potBuf, 10);
+  creator.toBuffer().copy(potBuf, 42);
+  prog.ZERO_PUBKEY.toBuffer().copy(potBuf, 74);
+  Buffer.from('AB12CD').copy(potBuf, 106);
+  potBuf.writeBigUInt64LE(10_000_000n, 112);
+  potBuf.writeUInt16LE(2500, 120);
+  potBuf.writeUInt16LE(3, 122);
+  potBuf.writeUInt16LE(2, 124);
+  potBuf.writeUInt16LE(1, 126);
+  potBuf[128] = 1; // settled
+
+  const pot = prog.decodePotState(potBuf);
+  assert.equal(pot.bump, 254);
+  assert.equal(pot.vaultBump, 253);
+  assert.equal(pot.code, 'AB12CD');
+  assert.equal(pot.authority, admin.toBase58());
+  assert.equal(pot.creator, creator.toBase58());
+  assert.equal(pot.mint, null);
+  assert.equal(pot.quota, 10_000_000n);
+  assert.equal(pot.penaltyBps, 2500);
+  assert.equal(pot.paidCount, 3);
+  assert.equal(pot.attendedCount, 2);
+  assert.equal(pot.flakedCount, 1);
+  assert.equal(pot.settled, true);
+  assert.equal(prog.decodePotState(Buffer.alloc(10)), null);
+
+  const memBuf = Buffer.alloc(82);
+  Buffer.from('PERNILMB').copy(memBuf, 0);
+  memBuf[8] = 252;
+  addrs.potAddress.toBuffer().copy(memBuf, 9);
+  member.toBuffer().copy(memBuf, 41);
+  memBuf.writeBigUInt64LE(10_000_000n, 73);
+  memBuf[81] = 1;
+  const decodedMem = prog.decodeMemberState(memBuf);
+  assert.equal(decodedMem.bump, 252);
+  assert.equal(decodedMem.pot, addrs.potAddress.toBase58());
+  assert.equal(decodedMem.wallet, member.toBase58());
+  assert.equal(decodedMem.deposited, 10_000_000n);
+  assert.equal(decodedMem.status, 1);
+  assert.equal(prog.decodeMemberState(Buffer.alloc(10)), null);
 });

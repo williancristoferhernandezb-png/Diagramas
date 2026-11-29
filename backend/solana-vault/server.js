@@ -314,6 +314,7 @@ app.get('/api/status', async (req, res) => {
       adminWallet: serverState.adminWallet ? serverState.adminWallet.publicKey.toBase58() : null,
       adminSOL: adminSOL / LAMPORTS_PER_SOL,
       usdcMint: serverState.usdcMint ? serverState.usdcMint.toBase58() : null,
+      programId: require('./src/program').getProgramId().toBase58(),
       botes: serverState.botes.length,
       txCount: serverState.txLog.length,
       setupComplete: !!(serverState.adminWallet && serverState.usdcMint),
